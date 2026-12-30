@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Terms, refund policy and privacy policy pages, filled in from the server's settings
+- Buying a plan now needs agreement to the renewal and the terms. Plans stay hidden until the seller's details are set
+- Accounts of ended plans are deleted after 90 days. File names and IP addresses are no longer logged
+- Scoring set and measured again, only on pictures that allow commercial use
+
 ## 1.0.0
 
 First public release.

@@ -98,7 +98,7 @@ def fuse(kind: str, models: tuple[float, bool] | None, signals: list[Signal], wa
         text = f"The detection models found no sign of AI generation, and the file carries data from the camera that took it."
     else:
         text = f"The detection models found little sign of AI generation. That is weak evidence, because they " \
-               f"miss about a third of AI pictures, and nothing proves that a camera took this {noun}."
+               f"regularly miss AI pictures, and nothing proves that a camera took this {noun}."
         if camera:
             text = "The detection models found little sign of AI generation, and the file carries camera data."
     if mixed and not declared:

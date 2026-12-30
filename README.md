@@ -49,15 +49,16 @@ Want to charge for access? Loupe has optional [paid plans with shareable keys](d
 
 ## How accurate is it?
 
-Tested on 400 pictures that were not used for tuning (200 from recent AI generators, 200 real):
+Tested on 600 pictures that were not used for tuning (300 AI pictures from 19 generators, 300 real photos):
 
 | Truth | Called AI | Uncertain | Called likely authentic |
 |---|---|---|---|
-| AI pictures | 63% | 10% | **27%** |
-| Real pictures | 1.5% | 6% | 92.5% |
+| AI pictures | 88% | 7% | **5%** |
+| Real photos | **4%** | 9% | 87% |
 
-An "AI" result is usually right. **"Likely authentic" is not proof**: about one AI picture in four gets that label. Video and phone
-screens have not been measured and are probably weaker. Never use a result as the only reason to accuse someone.
+**Expect worse in real life.** These AI pictures were clean originals. In an earlier test on a harder set, an earlier version caught only 63%
+and called 27% "likely authentic". New generators, screenshots and compressed copies are harder still. Video and phone screens have not been
+measured and are probably weaker. Never use a result as the only reason to accuse someone.
 [How detection works, and its limits](docs/how-it-works.md)
 
 ## Take part

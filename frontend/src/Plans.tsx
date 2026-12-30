@@ -62,8 +62,9 @@ export function Plans({ config }: { config: Config }) {
       <section className="know">
         <h2>Know before you buy</h2>
         <p>
-          Loupe is a second opinion, not proof. In our test of 400 pictures, it flagged 63% of the AI pictures and wrongly flagged 1.5% of the
-          real ones. About a quarter of AI pictures were called “likely authentic”. Video has not been measured.
+          Loupe is a second opinion, not proof. In our test of 600 pictures, it flagged 88% of the AI pictures and wrongly flagged 4% of the
+          real photos. Expect worse with new AI tools, screenshots and compressed copies: on a harder set, an earlier version caught only 63%.
+          Video has not been measured.
         </p>
         <p>
           Cancel online any time, and your keys work until the end of the period you paid for. Changed your mind? You get

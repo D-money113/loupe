@@ -22,21 +22,24 @@ original metadata, so it never earns high confidence.
 
 ## Measured accuracy
 
-400 pictures from the [OpenFake](https://huggingface.co/datasets/ComplexDataLab/OpenFake) test split, not used for tuning, December 2026:
+600 pictures that were not used for tuning, December 30, 2026. The AI pictures come from Rapidata's preference sets, and the real photos
+from DOCCI and Open Images ([licenses](../THIRD_PARTY.md)):
 
 | Truth | Called AI | Uncertain | Called likely authentic |
 |---|---|---|---|
-| AI pictures | 126 (63%) | 20 (10%) | 54 (27%) |
-| Real pictures | 3 (1.5%) | 12 (6%) | 185 (92.5%) |
+| AI pictures | 265 (88.3%) | 21 (7%) | 14 (4.7%) |
+| Real photos | 12 (4%) | 27 (9%) | 261 (87%) |
 
-The real pictures came from two photo collections, so expect more false alarms on edited, filtered or screenshotted photos.
-Measure it on your own pictures with `python scripts/evaluate.py folder/real folder/ai`.
+These AI pictures are clean originals from 19 generators, which is easier than what people meet online. An earlier test of version 1.0.0 on
+400 pictures from another set, OpenFake, caught only 63% of AI pictures, called 27% "likely authentic", and wrongly flagged 1.5% of real
+ones. The truth for your pictures may be anywhere between, or worse. Repeat the test with
+`python scripts/evaluate.py --public test --count 300`. Measure it on your own pictures with `python scripts/evaluate.py folder/real folder/ai`.
 
 ## Limits
 
 - **Detectors struggle with new generators.** An independent 2026 benchmark ([arXiv:2602.07814](https://arxiv.org/abs/2602.07814)) found
   that the best of 16 open methods averaged 75% accuracy.
-- **The percentage is a rough estimate.** The model weights follow error rates measured on 400 pictures. The smaller weights are hand-set.
+- **The percentage is a rough estimate.** The model weights follow error rates measured on 600 other pictures. The smaller weights are hand-set.
 - **Video is weaker than images**, and has not been measured. Both models were built for still images, and compression removes traces.
 - **Sound is not checked**, and face swaps are only lightly covered. A real video with a cloned voice will look authentic.
 - **Hidden watermarks such as Google's SynthID are not read.**
