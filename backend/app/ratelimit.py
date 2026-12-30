@@ -18,9 +18,8 @@ class RateLimiter:
     def check(self, key: str) -> None:
         now = time.monotonic()
         with self.lock:
-            if len(self.hits) > 10_000:  # forget addresses with no recent activity
-                for k in [k for k, q in self.hits.items() if not q or q[-1] < now - self.window]:
-                    del self.hits[k]
+            if len(self.hits) > 10_000:
+                self._forget(now)
             q = self.hits[key]
             while q and q[0] < now - self.window:
                 q.popleft()
@@ -29,6 +28,15 @@ class RateLimiter:
                 raise UserError("rate_limited", "You have reached the limit for now.",
                                 f"Try again in about {minutes} minute{'s' if minutes != 1 else ''}.", 429)
             q.append(now)
+
+    def _forget(self, now: float) -> None:
+        for k in [k for k, q in self.hits.items() if not q or q[-1] < now - self.window]:
+            del self.hits[k]
+
+    def forget(self) -> None:
+        """Drop addresses with no recent activity."""
+        with self.lock:
+            self._forget(time.monotonic())
 
 
 def client_ip(request) -> str:

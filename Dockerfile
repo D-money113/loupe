@@ -16,5 +16,6 @@ RUN python scripts/download_models.py
 
 ENV PORT=8000
 EXPOSE 8000
+# No access log, because the privacy policy says IP addresses are not logged.
 # Keep a single process: jobs and rate limits live in memory. Use WORKERS to scale up.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-access-log"]

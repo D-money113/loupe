@@ -22,6 +22,7 @@ code { font: inherit; font-weight: 600; font-variant-numeric: slashed-zero tabul
 
 .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: clamp(1.5rem, 6vw, 3rem); }
 .brand { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 600 1.15rem/1 var(--font); cursor: pointer; }
+a.brand { text-decoration: none; }
 .lead { margin: 0.9rem 0 1.75rem; max-width: 34rem; font-size: 1.15rem; color: var(--soft); }
 
 button { white-space: nowrap; }
@@ -126,6 +127,16 @@ blockquote { margin-top: 0.5rem; text-indent: -0.42em; font-weight: 500; font-va
   background: linear-gradient(to top, oklch(var(--s) / 0.88) 0%, oklch(var(--s) / 0.86) 30%, oklch(var(--s) / 0.72) 48%, oklch(var(--s) / 0.46) 65%, oklch(var(--s) / 0.21) 80%, oklch(var(--s) / 0.06) 92%, oklch(var(--s) / 0) 100%);
 }
 .file-facts { margin-top: 2.25rem; }
+
+.agree { display: flex; gap: 0.75rem; margin: 1.5rem 0; cursor: pointer; }
+.agree input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--action); }
+.agree + .problem { margin-bottom: 1.5rem; }
+/* Terms, refunds and privacy, written by the server */
+.policy { max-width: 38rem; }
+.policy h2 { margin: 2.25rem 0 0.5rem; }
+.policy p + p, .policy ul + p, .policy p + ul { margin-top: 0.75rem; }
+.policy .lead { margin-bottom: 0; }
+.policy ul { display: grid; gap: 0.4rem; margin: 0; padding-left: 1.15rem; }
 
 footer { display: grid; gap: 0.75rem; margin-top: 3.5rem; }
 

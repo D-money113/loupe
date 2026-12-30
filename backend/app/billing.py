@@ -266,11 +266,33 @@ class Accounts:
             raise UserError("no_plan", "Choose one of the plans.")
         self.save(f"gift_{secrets.token_hex(8)}", "", note[:100], plan, "active", time.time() + 100 * 365 * 86400, False)
 
+    def delete(self, account: str) -> None:
+        """Remove everything about an ended account."""
+        with self.lock, self.db:
+            row = self.get(account)
+            if not row:
+                raise UserError("no_account", "That account does not exist.", "", 404)
+            if self.active(row):
+                raise UserError("still_active", "This plan is still active.", "Cancel it in Stripe first, or end the gift.", 400)
+            self.db.execute("BEGIN")
+            for table, column in (("keys", "account"), ("usage", "account"), ("accounts", "id")):
+                self.db.execute(f"DELETE FROM {table} WHERE {column} = ?", (account,))
+
+    def tidy(self) -> None:
+        """Delete accounts that ended long ago, as the privacy policy promises."""
+        limit = time.time() - config.KEEP_ENDED_DAYS * 86400
+        with self.lock:
+            old = [r["id"] for r in self.db.execute("SELECT id FROM accounts WHERE period_end < ?", (limit,))]
+        for account in old:
+            row = self.current(account)  # it may have been renewed without anyone using it
+            if row["period_end"] < limit and not self.active(row):
+                self.delete(account)
+
     def revoke_gift(self, account: str) -> None:
         row = self.get(account)
         if not row or not account.startswith("gift_"):
             raise UserError("no_account", "Only gifted accounts can be ended here. Cancel paid ones in Stripe.", "", 400)
-        self.save(account, "", "", row["plan"], "canceled", 0, False)
+        self.save(account, "", "", row["plan"], "canceled", time.time(), False)
 
 
 _accounts: Accounts | None = None
@@ -291,25 +313,36 @@ def accounts() -> Accounts:
 # Buying and managing
 # --------------------------------------------------------------------------
 def public_plans() -> list[dict]:
-    if not enabled():
-        return []
+    if not enabled() or config.missing_seller_details():
+        return []  # no sales without terms, a refund policy and a privacy policy
     return [{"id": p.id, "name": p.name, "monthly": p.monthly, "yearly": p.yearly, "keys": p.keys, "checks": p.checks,
              "blurb": p.blurb} for p in PLANS.values()]
 
 
-def checkout(plan_id: str, yearly: bool, origin: str) -> str:
+def checkout(plan_id: str, yearly: bool, agreed: bool, origin: str) -> str:
+    from . import policies  # it lists the plans, so it cannot be imported at the top
     accounts()  # never take money if keys could not be stored
+    if config.missing_seller_details():
+        raise UserError("no_plans", "This server does not sell plans.", "", 404)
     plan = PLANS.get(plan_id)
     if not plan or not origin:
         raise UserError("no_plan", "Choose one of the plans.")
+    if not agreed:
+        raise UserError("not_agreed", "Please agree to the terms first.", "Tick the box above the plans.")
+    price, period = (plan.yearly, "year") if yearly else (plan.monthly, "month")
     session = stripe("POST", "checkout/sessions", {
         "mode": "subscription",
         "line_items": [{"quantity": 1, "price_data": {
-            "currency": "usd", "unit_amount": plan.yearly if yearly else plan.monthly,
-            "recurring": {"interval": "year" if yearly else "month"},
+            "currency": "usd", "unit_amount": price,
+            "recurring": {"interval": period},
             "product_data": {"name": f"Loupe {plan.name}",
                              "description": f"{plan.checks:,} checks a month, {plan.keys} key{'s' if plan.keys > 1 else ''}"}}}],
-        "subscription_data": {"metadata": {"plan": plan.id}},
+        "subscription_data": {"metadata": {"plan": plan.id, "terms": policies.UPDATED,
+                                           "agreed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}},
+        "custom_text": {"submit": {"message":
+            f"Renews at ${price / 100:.2f} every {period} until you cancel. Cancel online at any time under My plan. "
+            f"Full refund within {config.REFUND_DAYS} days. [Terms]({origin}/terms), [refunds]({origin}/refunds), "
+            f"[privacy]({origin}/privacy)."}},
         "allow_promotion_codes": True,
         "success_url": f"{origin}/?bought={{CHECKOUT_SESSION_ID}}",
         "cancel_url": f"{origin}/?plans=1",

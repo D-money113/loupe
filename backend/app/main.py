@@ -1,6 +1,6 @@
 """HTTP API and static files.
 
-POST   /api/analyze/file    raw file as the request body, name in ?name=
+POST   /api/analyze/file    raw file as the request body, name in the X-File-Name header
 POST   /api/analyze/link    {"url": "..."}
 POST   /api/screen          screenshot, answers directly (?format=text for a sentence to speak)
 GET    /api/jobs/{id}       progress, then the result
@@ -18,6 +18,8 @@ import mimetypes
 import re
 import shutil
 import tempfile
+import threading
+import urllib.parse
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -26,8 +28,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from . import billing
-from .access import check_key, identify, metered, require_owner
+from . import billing, policies
+from .access import check_key, forget_old_visitors, identify, metered, require_owner
 from .detectors.models import hub
 from .errors import UserError
 from .fetcher import check_url, fetch_video
@@ -39,12 +41,28 @@ from .screen import analyze_screen
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 
+def tidy_up(stop: threading.Event) -> None:
+    """Keep the promises in the privacy policy: forget old IP addresses and ended accounts."""
+    while not stop.is_set():
+        try:
+            limiter.forget()
+            forget_old_visitors()
+            if billing.enabled():
+                billing.accounts().tidy()
+        except Exception as exc:
+            logging.getLogger("loupe").warning("Tidying up failed: %s", type(exc).__name__)
+        stop.wait(3600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     shutil.rmtree(config.TEMP_DIR, ignore_errors=True)  # leftovers from a crash
     config.TEMP_DIR.mkdir(parents=True, exist_ok=True)
     hub.start()
+    stop = threading.Event()
+    threading.Thread(target=tidy_up, args=(stop,), daemon=True, name="tidy").start()
     yield
+    stop.set()
     for job in list(store.jobs.values()):
         job.cancelled.set()
     store.pool.shutdown(wait=False, cancel_futures=True)
@@ -94,7 +112,9 @@ async def analyze_file(request: Request) -> JSONResponse:
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
         raise too_big
-    name = Path(request.query_params.get("name", "").replace("\\", "/")).name[:200] or "Uploaded file"
+    # In a header, not the address, because hosting companies keep logs of addresses.
+    given = urllib.parse.unquote(request.headers.get("x-file-name", "")) or request.query_params.get("name", "")
+    name = Path(given.replace("\\", "/")).name[:200] or "Uploaded file"
 
     folder = new_folder()
     path, size = folder / "upload", 0
@@ -220,7 +240,8 @@ async def get_config(request: Request) -> JSONResponse:
         "max_image_mb": config.MAX_IMAGE_MB, "max_video_mb": config.MAX_VIDEO_MB,
         "max_link_minutes": config.MAX_LINK_SECONDS // 60, "links": config.ENABLE_LINKS,
         "sites": config.ENABLE_SITES, "needs_key": config.REQUIRE_KEY or billing.enabled(),
-        "plans": billing.public_plans(), "free_checks": config.FREE_CHECKS if billing.enabled() else 0, "support": config.SUPPORT_EMAIL, "source": config.SOURCE_URL,
+        "plans": billing.public_plans(), "free_checks": config.FREE_CHECKS if billing.enabled() else 0, "support": config.SUPPORT_EMAIL,
+        "policies": policies.names(), "refund_days": config.REFUND_DAYS, "source": config.SOURCE_URL,
         "heic": HEIC, "result_minutes": max(1, config.RESULT_TTL // 60), "models": hub.status(),
     })
 
@@ -252,7 +273,8 @@ async def main_key(request: Request) -> billing.Holder:
 async def start_checkout(request: Request) -> JSONResponse:
     limiter.check(client_ip(request))
     data = await read_json(request)
-    url = await asyncio.to_thread(billing.checkout, str(data.get("plan")), data.get("yearly") is True, public_origin(request))
+    url = await asyncio.to_thread(billing.checkout, str(data.get("plan")), data.get("yearly") is True,
+                                  data.get("agreed") is True, public_origin(request))
     return JSONResponse({"url": url})
 
 
@@ -268,7 +290,8 @@ async def get_account(request: Request) -> JSONResponse:
     limiter.check(client_ip(request))
     holder = await identify(request)
     if holder.owner:
-        return JSONResponse({"owner": True, "customers": billing.accounts().customers() if billing.enabled() else []})
+        return JSONResponse({"owner": True, "customers": billing.accounts().customers() if billing.enabled() else [],
+                             "missing": config.missing_seller_details() if billing.enabled() else []})
     return JSONResponse(await asyncio.to_thread(billing.accounts().describe, holder))
 
 
@@ -305,6 +328,14 @@ async def end_gift(request: Request) -> JSONResponse:
     return JSONResponse({"owner": True, "customers": billing.accounts().customers()})
 
 
+@app.post("/api/owner/delete")
+async def delete_account(request: Request) -> JSONResponse:
+    limiter.check(client_ip(request))
+    await require_owner(request)
+    billing.accounts().delete(str((await read_json(request)).get("id")))
+    return JSONResponse({"owner": True, "customers": billing.accounts().customers()})
+
+
 @app.get("/api/health")
 async def health(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "models": hub.status(),
@@ -330,6 +361,16 @@ async def home(request: Request) -> HTMLResponse:
     return HTMLResponse(page.replace("{{ORIGIN}}", html.escape(public_origin(request), quote=True)),
                         headers={"Cache-Control": "no-cache"})
 
+
+async def policy(request: Request) -> HTMLResponse:
+    name = request.url.path.strip("/")
+    if name not in policies.names():
+        raise UserError("not_found", "This server does not have that page.", "", 404)
+    return HTMLResponse(policies.page(name), headers={"Cache-Control": "no-cache"})
+
+
+for _name in ("terms", "refunds", "privacy"):
+    app.api_route(f"/{_name}", methods=["GET", "HEAD"])(policy)
 
 if config.STATIC_DIR.is_dir():
     app.mount("/", StaticFiles(directory=config.STATIC_DIR, html=True), name="web")

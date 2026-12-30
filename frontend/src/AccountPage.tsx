@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiError, claimKeys, endGift, getAccount, giftPlan, openPortal, replaceKey } from "./api";
+import { ApiError, claimKeys, deleteAccount, endGift, getAccount, giftPlan, openPortal, replaceKey } from "./api";
 import { saveKey } from "./key";
 import type { Account, Config } from "./types";
 
@@ -75,7 +75,12 @@ export function AccountPage({ config, bought, onCheck, onPlans, onForget }: Prop
         <p className="lead">You own this server, so your checks are unlimited.</p>
         <button className="primary" onClick={onCheck}>Check something</button>
         {note}
-        {config.plans.length === 0 && <p className="notice after">This server does not sell plans yet. See docs/selling.md in the source code.</p>}
+        {config.plans.length === 0 && (
+          <p className="notice after">
+            {account.missing?.length ? `Plans are not on sale yet. Set ${account.missing.join(", ")} on the server, because the terms need them.`
+              : "This server does not sell plans yet. See docs/selling.md in the source code."}
+          </p>
+        )}
         {config.plans.length > 0 && (
           <form className="link" onSubmit={(e) => {
             e.preventDefault();
@@ -100,6 +105,7 @@ export function AccountPage({ config, bought, onCheck, onPlans, onForget }: Prop
               <div className="actions">
                 <button className="quiet" onClick={() => copy(c.main_key)}>{copied === c.main_key ? "Copied" : "Copy key"}</button>
                 {c.id.startsWith("gift_") && c.active && <button className="quiet" onClick={() => run(() => endGift(c.id))}>End gift</button>}
+                {!c.active && <button className="quiet" onClick={() => confirm("Delete this account for good?") && run(() => deleteAccount(c.id))}>Delete</button>}
               </div>
             </li>
           ))}

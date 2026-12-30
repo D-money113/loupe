@@ -48,6 +48,8 @@ Measure it on your own pictures with `python scripts/evaluate.py folder/real fol
 Uploads and linked videos go to a temporary folder and are deleted when the check ends, including after errors. Phone screenshots
 stay in memory and are never written to disk. Results from the website, with small previews, stay in memory for 15 minutes under a
 random id. There is no tracking. On servers that sell keys, a small database holds each
-customer's email address, plan, key fingerprints and monthly number of checks, never what was checked. Otherwise there is no
+customer's email address, plan, key fingerprints and monthly number of checks, never what was checked. An ended account is deleted
+after 90 days. IP addresses stay in memory for up to a day and are not logged, if you start the server with `--no-access-log` as the
+Docker image does. Otherwise there is no
 database, and no third-party API. The server contacts Hugging Face to download the models, and any site
 whose link someone pastes.

@@ -8,6 +8,8 @@ import { Results } from "./Results";
 import { getKey, saveKey } from "./key";
 import type { Config, Problem, Result } from "./types";
 
+const policyNames: Record<string, string> = { privacy: "privacy policy", terms: "terms", refunds: "refund policy" };
+
 type View =
   | { name: "plans" }
   | { name: "account"; bought: string }
@@ -18,7 +20,7 @@ type View =
 
 const defaults: Config = {
   max_image_mb: 25, max_video_mb: 200, max_link_minutes: 15,
-  links: true, needs_key: false, plans: [], free_checks: 0, support: "", sites: true, source: "https://github.com/D-money113/loupe", heic: true, result_minutes: 15, models: "ready",
+  links: true, needs_key: false, plans: [], free_checks: 0, support: "", policies: [], refund_days: 14, sites: true, source: "https://github.com/D-money113/loupe", heic: true, result_minutes: 15, models: "ready",
 };
 
 /** Stripe sends people back with ?bought=..., ?account=1 or ?plans=1. Read it once, then tidy the address. */
@@ -188,7 +190,7 @@ export function App() {
         </p>
         <p>
           <a href={`${config.source}/blob/main/docs/android.md`}>Android app</a>, <a href={`${config.source}/blob/main/docs/iphone.md`}>iPhone
-          setup</a>, <a href={config.source}>source code</a>. Loupe is made by D-money113 and free to use and improve under the AGPL-3.0 license.
+          setup</a>, <a href={config.source}>source code</a>{config.policies.map((p) => <span key={p}>, <a href={`/${p}`}>{policyNames[p]}</a></span>)}. Loupe is made by D-money113 and free to use and improve under the AGPL-3.0 license.
         </p>
       </footer>
     </div>

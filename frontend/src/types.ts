@@ -80,6 +80,7 @@ export interface Customer {
 export interface Account {
   owner?: boolean;
   customers?: Customer[];
+  missing?: string[]; // settings the owner still has to fill in
   plan?: string;
   active?: boolean;
   used?: number;
@@ -96,6 +97,8 @@ export interface Config {
   plans: Plan[];
   free_checks: number;
   support: string;
+  policies: string[];
+  refund_days: number;
   sites: boolean;
   max_image_mb: number;
   max_video_mb: number;

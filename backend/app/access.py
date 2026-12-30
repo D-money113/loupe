@@ -20,6 +20,13 @@ free_used: dict[tuple[str, str], int] = {}  # (day, IP address) -> free checks, 
 free_lock = threading.Lock()
 
 
+def forget_old_visitors() -> None:
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    with free_lock:
+        for old in [k for k in free_used if k[0] != today]:
+            del free_used[old]
+
+
 def given_key(request) -> str:
     scheme, _, given = request.headers.get("authorization", "").partition(" ")
     return given.strip() if scheme.lower() == "bearer" else ""

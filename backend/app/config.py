@@ -50,6 +50,18 @@ DATA_DIR = Path(os.environ["DATA_DIR"]) if os.environ.get("DATA_DIR") else None
 # Checks a day without a key, per IP address, on servers that sell keys. 0 = none.
 FREE_CHECKS = _int("FREE_CHECKS", 3)
 SUPPORT_EMAIL = (os.environ.get("SUPPORT_EMAIL") or "").strip()
+# Who sells the plans. Shown in the terms, refund and privacy pages (policies.py).
+# Plans are not offered until these two and SUPPORT_EMAIL are set.
+BUSINESS_NAME = (os.environ.get("BUSINESS_NAME") or "").strip()
+GOVERNING_LAW = (os.environ.get("GOVERNING_LAW") or "").strip()      # such as "the State of Texas"
+REFUND_DAYS = _int("REFUND_DAYS", 14)
+KEEP_ENDED_DAYS = _int("KEEP_ENDED_DAYS", 90)                         # then an ended account is deleted
+
+
+def missing_seller_details() -> list[str]:
+    return [name for name in ("BUSINESS_NAME", "SUPPORT_EMAIL", "GOVERNING_LAW") if not globals()[name]]
+
+
 STRIPE_API = os.environ.get("STRIPE_API") or "https://api.stripe.com"  # changed only by tests
 
 # --- Video sampling ---------------------------------------------------------

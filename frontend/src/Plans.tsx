@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ApiError, startCheckout } from "./api";
 import type { Config, Plan } from "./types";
 
@@ -7,13 +7,20 @@ const money = (cents: number) => `$${(cents / 100).toFixed(2).replace(/\.00$/, "
 export function Plans({ config }: { config: Config }) {
   const [yearly, setYearly] = useState(false);
   const [busy, setBusy] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState("");
 
   const buy = async (plan: Plan) => {
+    if (!agreed) {
+      setProblem("Tick the box to agree to the terms, then choose a plan.");
+      box.current?.focus();
+      return;
+    }
     setBusy(plan.id);
     setProblem("");
     try {
-      location.href = (await startCheckout(plan.id, yearly)).url;
+      location.href = (await startCheckout(plan.id, yearly, agreed)).url;
     } catch (error) {
       setProblem(error instanceof ApiError ? `${error.problem.message} ${error.problem.hint}` : "Something went wrong. Try again.");
       setBusy("");
@@ -31,6 +38,15 @@ export function Plans({ config }: { config: Config }) {
         <label><input type="radio" name="period" checked={yearly} onChange={() => setYearly(true)} /> Yearly, 2 months free</label>
       </fieldset>
 
+      <label className="agree">
+        <input ref={box} type="checkbox" checked={agreed} onChange={(e) => { setAgreed((e.currentTarget as HTMLInputElement).checked); setProblem(""); }} />
+        <span>
+          I agree that my plan <strong>renews automatically every {yearly ? "year" : "month"}</strong> at the price shown until I cancel, and to
+          the <a href="/terms" target="_blank">terms</a> and <a href="/privacy" target="_blank">privacy policy</a>.
+        </span>
+      </label>
+      {problem && <p className="problem" role="alert"><strong>Not started.</strong> {problem}</p>}
+
       <ul className="plans">
         {config.plans.map((p) => (
           <li key={p.id}>
@@ -42,7 +58,6 @@ export function Plans({ config }: { config: Config }) {
           </li>
         ))}
       </ul>
-      {problem && <p className="problem" role="alert"><strong>Not started.</strong> {problem}</p>}
 
       <section className="know">
         <h2>Know before you buy</h2>
@@ -51,7 +66,8 @@ export function Plans({ config }: { config: Config }) {
           real ones. About a quarter of AI pictures were called “likely authentic”. Video has not been measured.
         </p>
         <p>
-          Plans renew until you cancel. Cancel any time, and your keys work until the end of the period you paid for. You pay on Stripe’s
+          Cancel online any time, and your keys work until the end of the period you paid for. Changed your mind? You get
+          your first payment back within {config.refund_days} days (<a href="/refunds">refund policy</a>). You pay on Stripe’s
           page, and your card details never reach us.
           {config.support && <> Questions or refunds: <a href={`mailto:${config.support}`}>{config.support}</a>.</>}
         </p>

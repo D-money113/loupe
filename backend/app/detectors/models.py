@@ -8,16 +8,16 @@ take a 384x384 crop and output ONE logit; sigmoid(logit) = P(AI-generated).
 * Detectra is a ViT-S/16 @384 tuned on newer commercial generators.
 
 A raw score is not a probability you can trust, so each model has a `curve` that
-turns its score into log-odds. The curves follow measured hit and false-alarm
-rates on 400 labelled pictures (200 AI from 20+ generators, 200 real; OpenFake
-test split, December 2026), rounded toward caution:
+turns its score into log-odds. The curves were fitted with scripts/fit_curves.py on
+300 AI pictures from 19 generators and 300 real photos (December 30, 2026), all from
+sets that allow commercial use (see THIRD_PARTY.md), then rounded toward caution:
 
-* Detectra scored 50% or more on 62% of AI pictures and 2% of real ones.
-* Community Forensics did so on 20% of AI pictures and 1% of real ones.
+* Detectra scored 50% or more on 77% of the AI pictures and 2% of the real ones.
+* Community Forensics did so on 36% of the AI pictures and 1% of the real ones.
 
-So an alarm from either is strong evidence, while silence is weak evidence:
-Detectra misses about a third of AI pictures, and Community Forensics misses most.
-Re-measure with scripts/evaluate.py --each before changing these numbers.
+Two limits are set by hand, because real life is harder than a test: silence from
+Detectra counts for 5 to 1 at most, and silence from Community Forensics for nothing.
+To change the numbers, fit on "tune" pictures and measure on "test" pictures.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ SPECS = [
         mean=(0.48145466, 0.4578275, 0.40821073),  # CLIP normalisation
         std=(0.26862954, 0.26130258, 0.27577711),
         resample=Image.Resampling.BICUBIC,
-        curve=((0, 0), (0.1, 0), (0.35, 0.6), (0.5, 1.2), (0.65, 2.0), (1, 3.5)),
+        curve=((0, 0), (0.03, 0), (0.35, 1.5), (0.75, 2.5), (1, 3.3)),
     ),
     ModelSpec(
         key="detectra",
@@ -71,8 +71,8 @@ SPECS = [
         mean=(0.485, 0.456, 0.406),                # ImageNet normalisation
         std=(0.229, 0.224, 0.225),
         resample=Image.Resampling.BILINEAR,
-        curve=((0, -1.5), (0.03, -1.2), (0.1, -0.3), (0.2, 0.1), (0.35, 0.62), (0.5, 1.2),
-               (0.65, 1.6), (0.8, 1.9), (0.9, 2.3), (1, 3.5)),
+        curve=((0, -1.6), (0.015, -1.0), (0.06, 0), (0.15, 0.5), (0.3, 0.55), (0.42, 1.5),
+               (0.7, 1.9), (0.93, 2.15), (1, 3.5)),
     ),
 ]
 

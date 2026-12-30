@@ -240,7 +240,7 @@ def download_platform(url: str, site: str, folder: Path, on_progress, cancelled)
                 raise cause
             cause = cause.__cause__ or cause.__context__
         reason = str(exc).lower()
-        log.info("%s download failed: %s", site, str(exc)[:300])
+        log.info("%s download failed: %s", site, re.sub(r"\[\S+\] \S+:|https?://\S+", "[link]", str(exc))[:300])  # not whose video
         if "not a bot" in reason or "captcha" in reason:
             raise UserError("site_blocked", f"{site} blocks downloads from this server.",
                             "Nothing is wrong with your link. Play the video and ask the Loupe phone app, "

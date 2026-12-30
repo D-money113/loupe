@@ -28,14 +28,15 @@ For live work on the page, run `npm run dev` in `frontend` next to `uvicorn app.
 
 A model that takes a normalised image and returns one logit needs only a `ModelSpec` in
 [`detectors/models.py`](../backend/app/detectors/models.py). Its `curve` turns the raw score into log-odds. Set it from measured
-rates, using `python scripts/evaluate.py --sample 400 --each`, and then test on fresh pictures with a different `--start`.
+rates, using `python scripts/evaluate.py --public tune --count 300 --each` and `scripts/fit_curves.py`. Then report the result of
+`--public test`, which uses other pictures.
 
 ## API
 
 If the server has a key, add `-H "Authorization: Bearer YOUR-KEY"`.
 
 ```bash
-curl --data-binary @photo.jpg "http://localhost:8000/api/analyze/file?name=photo.jpg"
+curl -H "X-File-Name: photo.jpg" --data-binary @photo.jpg http://localhost:8000/api/analyze/file
 curl -d '{"url":"https://example.com/clip.mp4"}' http://localhost:8000/api/analyze/link
 curl http://localhost:8000/api/jobs/JOB_ID                                             # repeat until status is "done"
 curl --data-binary @screenshot.png "http://localhost:8000/api/screen?format=text"      # answers in one step

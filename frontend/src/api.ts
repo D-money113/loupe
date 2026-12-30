@@ -40,7 +40,7 @@ export async function getConfig(): Promise<Config> {
 function upload(file: File, signal: AbortSignal, onProgress: (p: Progress) => void): Promise<Job> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api/analyze/file?name=${encodeURIComponent(file.name)}`);
+    xhr.open("POST", "/api/analyze/file");
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress({ stage: "Uploading", share: e.loaded / e.total });
     };
@@ -49,6 +49,7 @@ function upload(file: File, signal: AbortSignal, onProgress: (p: Progress) => vo
     xhr.onabort = () => reject(new DOMException("Cancelled", "AbortError"));
     signal.addEventListener("abort", () => xhr.abort(), { once: true });
     for (const [name, value] of Object.entries(keyHeader())) xhr.setRequestHeader(name, value);
+    xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
     xhr.send(file);
   });
 }
@@ -98,10 +99,11 @@ async function ask<T>(path: string, body?: object): Promise<T> {
   return res.json();
 }
 
-export const startCheckout = (plan: string, yearly: boolean) => ask<{ url: string }>("/api/plans/checkout", { plan, yearly });
+export const startCheckout = (plan: string, yearly: boolean, agreed: boolean) => ask<{ url: string }>("/api/plans/checkout", { plan, yearly, agreed });
 export const claimKeys = (session: string) => ask<Account>("/api/plans/claim", { session });
 export const getAccount = () => ask<Account>("/api/account");
 export const replaceKey = (slot: number) => ask<Account>("/api/account/reset", { slot });
 export const openPortal = () => ask<{ url: string }>("/api/account/portal", {});
 export const giftPlan = (plan: string, note: string) => ask<Account>("/api/owner/gift", { plan, note });
 export const endGift = (id: string) => ask<Account>("/api/owner/end-gift", { id });
+export const deleteAccount = (id: string) => ask<Account>("/api/owner/delete", { id });

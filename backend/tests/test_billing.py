@@ -11,6 +11,7 @@ from test_server import finish, jpeg, phone_screen
 from app import billing, config, main
 
 OWNER = "the-owners-own-key"
+SELLER = {"BUSINESS_NAME": "Smith & Co", "SUPPORT_EMAIL": "help@example.com", "GOVERNING_LAW": "the State of Texas"}
 
 
 class FakeStripe:
@@ -64,6 +65,8 @@ def stripe(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "sk_test_x")
     monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(config, "ACCESS_KEY", OWNER)
+    for name, value in SELLER.items():
+        monkeypatch.setattr(config, name, value)
     monkeypatch.setattr(billing, "_accounts", None)
     monkeypatch.setattr(main.limiter, "limit", 10_000)
     yield fake
@@ -87,7 +90,7 @@ def buy(base, stripe, **k):
 
 
 def test_checkout_sends_the_right_price(base, stripe):
-    code, r = call(f"{base}/api/plans/checkout", {"plan": "friends", "yearly": True})
+    code, r = call(f"{base}/api/plans/checkout", {"plan": "friends", "yearly": True, "agreed": True})
     assert code == 200 and r["url"].startswith("https://checkout")
     path, form = stripe.requests[-1]
     assert path == "/v1/checkout/sessions" and form["mode"] == "subscription"
@@ -95,7 +98,7 @@ def test_checkout_sends_the_right_price(base, stripe):
     assert form["line_items[0][price_data][recurring][interval]"] == "year"
     assert form["subscription_data[metadata][plan]"] == "friends"
     assert form["success_url"] == f"{base}/?bought={{CHECKOUT_SESSION_ID}}"
-    assert call(f"{base}/api/plans/checkout", {"plan": "free"})[0] == 400
+    assert call(f"{base}/api/plans/checkout", {"plan": "free", "agreed": True})[0] == 400
 
 
 def test_paying_gives_keys_that_work(base, stripe, fake_models):
@@ -227,3 +230,53 @@ def test_site_links_are_off_when_selling(base, stripe, monkeypatch):
     key = buy(base, stripe)["keys"][0]
     _, job = call(f"{base}/api/analyze/link", {"url": "https://youtu.be/x"}, key)
     assert finish(base, job)["error"]["code"] == "sites_off"
+
+
+def page(url):
+    import urllib.request
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=20) as r:
+        return r.read().decode()
+
+
+def test_buying_needs_agreement_and_shows_the_renewal(base, stripe):
+    assert call(f"{base}/api/plans/checkout", {"plan": "team"})[1]["error"]["code"] == "not_agreed"
+    assert not stripe.requests
+    call(f"{base}/api/plans/checkout", {"plan": "team", "agreed": True})
+    form = stripe.requests[-1][1]
+    assert "Renews at $24.99 every month until you cancel" in form["custom_text[submit][message]"]
+    assert len(form["custom_text[submit][message]"]) < 1200 and form["subscription_data[metadata][agreed_at]"]
+
+
+def test_policies_name_the_seller(base, stripe):
+    for name in ("terms", "refunds", "privacy"):
+        text = page(f"{base}/{name}")
+        assert "Smith &amp; Co" in text and "help@example.com" in text and "{" not in text
+    assert "the State of Texas" in page(f"{base}/terms") and "$24.99 a month" in page(f"{base}/terms")
+    assert "14 days" in page(f"{base}/refunds")
+
+
+@pytest.mark.parametrize("gone", list(SELLER))
+def test_nothing_is_sold_without_policies(base, stripe, monkeypatch, gone):
+    key = buy(base, stripe)["keys"][0]
+    monkeypatch.setattr(config, gone, "")
+    assert call(f"{base}/api/config")[1]["plans"] == [] and call(f"{base}/api/config")[1]["policies"] == ["privacy"]
+    assert call(f"{base}/api/plans/checkout", {"plan": "team", "agreed": True})[0] == 404
+    assert call(f"{base}/api/account", key=OWNER)[1]["missing"] == [gone]
+    assert call(f"{base}/terms")[0] == 404 and "Loupe checks your files" in page(f"{base}/privacy")
+    assert call(f"{base}/api/account", key=key)[0] == 200  # existing customers keep their keys
+
+
+def test_ended_accounts_are_deleted(base, stripe):
+    key = buy(base, stripe)["keys"][0]
+    store = billing.accounts()
+    assert call(f"{base}/api/owner/delete", {"id": "sub_1"}, OWNER)[0] == 400  # not while it is active
+    assert call(f"{base}/api/owner/delete", {"id": "sub_1"}, key)[0] == 403
+    old = time.time() - 91 * 86400
+    store.db.execute("UPDATE accounts SET period_end = ?, checked = 0", (old,))
+    store.tidy()
+    assert store.get("sub_1")  # Stripe says it was renewed
+    stripe.subs["sub_1"] |= {"status": "canceled", "current_period_end": old}
+    store.db.execute("UPDATE accounts SET period_end = ?, checked = 0", (old,))
+    store.tidy()
+    assert not store.get("sub_1") and call(f"{base}/api/account", key=key)[0] == 401
+    assert store.db.execute("SELECT count(*) FROM keys").fetchone()[0] == 0
