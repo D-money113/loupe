@@ -99,7 +99,7 @@ Run `scripts/evaluate.py` on your own pictures to check.
 YouTube, TikTok, Instagram, Facebook, X, Vimeo, Reddit and a few others go through yt-dlp. Any other link works if it is a
 direct MP4, MOV or WEBM file, or a page that contains one.
 
-Video sites change often and may block servers. If links stop working, run `pip install -U "yt-dlp[default]"` first.
+Video sites change often and may block servers. YouTube refused downloads from the Railway server when tested in December 2026. If links stop working, run `pip install -U "yt-dlp[default]"` first.
 Instagram and private posts usually need `COOKIES_FILE`. Downloading may be against a site's terms, so check them before
 running a public service, or set `ENABLE_LINKS=false`.
 

@@ -256,3 +256,20 @@ def test_access_key(base, monkeypatch):
     monkeypatch.setattr(main.limiter, "limit", 1)
     main.limiter.hits.clear()
     assert [status(paths[0], "Bearer guess") for _ in range(2)] == [401, 429]   # guessing is limited
+
+
+@pytest.mark.parametrize("reason,code", [("Sign in to confirm you\u2019re not a bot", "site_blocked"),
+                                         ("This video is private", "private"), ("HTTP Error 500", "site_error")])
+def test_video_site_refusals_are_explained(monkeypatch, tmp_path, reason, code):
+    import sys
+    import types
+
+    class YoutubeDL:
+        def __init__(self, options): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def extract_info(self, url, download): raise RuntimeError(reason)
+    monkeypatch.setitem(sys.modules, "yt_dlp", types.SimpleNamespace(YoutubeDL=YoutubeDL))
+    with pytest.raises(UserError) as e:
+        fetcher.fetch_video("https://youtu.be/abc", tmp_path)
+    assert e.value.code == code

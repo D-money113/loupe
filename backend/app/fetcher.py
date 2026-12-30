@@ -241,6 +241,10 @@ def download_platform(url: str, site: str, folder: Path, on_progress, cancelled)
             cause = cause.__cause__ or cause.__context__
         reason = str(exc).lower()
         log.info("%s download failed: %s", site, str(exc)[:300])
+        if "not a bot" in reason or "captcha" in reason:
+            raise UserError("site_blocked", f"{site} blocks downloads from this server.",
+                            "Nothing is wrong with your link. Play the video and ask the Loupe phone app, "
+                            "or save the video to your device and upload the file.") from None
         if any(w in reason for w in ("login", "log in", "sign in", "private", "cookies", "rate-limit")):
             raise UserError("private", f"{site} did not allow this video to be downloaded.",
                             "It may be private or need a login. " + SAVE_HINT) from None
