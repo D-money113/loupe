@@ -261,6 +261,9 @@ def fetch_video(url: str, folder: Path, on_progress=lambda share: None, cancelle
     url = check_url(url)
     host = urlsplit(url).hostname or ""
     if site := platform_for(host):
+        if not config.ENABLE_SITES:
+            raise UserError("sites_off", f"{site} links are not supported here.",
+                            "Play the video and ask the Loupe phone app, or save the video and upload the file.")
         return download_platform(url, site, folder, on_progress, cancelled)
 
     dest = folder / "download"

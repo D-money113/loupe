@@ -1,5 +1,5 @@
 import { keyHeader } from "./key";
-import type { Config, Job, Problem, Result } from "./types";
+import type { Account, Config, Job, Problem, Result } from "./types";
 
 export class ApiError extends Error {
   constructor(public problem: Problem) {
@@ -89,3 +89,19 @@ export async function analyze(input: File | string, signal: AbortSignal, onProgr
     job = await res.json();
   }
 }
+
+async function ask<T>(path: string, body?: object): Promise<T> {
+  const res = await fetch(path, body ? { method: "POST", headers: keyHeader(), body: JSON.stringify(body) } : { headers: keyHeader() }).catch(() => {
+    throw new ApiError(offline);
+  });
+  if (!res.ok) throw readError(res.status, await res.text());
+  return res.json();
+}
+
+export const startCheckout = (plan: string, yearly: boolean) => ask<{ url: string }>("/api/plans/checkout", { plan, yearly });
+export const claimKeys = (session: string) => ask<Account>("/api/plans/claim", { session });
+export const getAccount = () => ask<Account>("/api/account");
+export const replaceKey = (slot: number) => ask<Account>("/api/account/reset", { slot });
+export const openPortal = () => ask<{ url: string }>("/api/account/portal", {});
+export const giftPlan = (plan: string, note: string) => ask<Account>("/api/owner/gift", { plan, note });
+export const endGift = (id: string) => ask<Account>("/api/owner/end-gift", { id });

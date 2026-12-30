@@ -2,7 +2,10 @@
 name: Server
 on:
   push:
-    paths: ["backend/**", "Dockerfile", ".github/workflows/server.yml"]
+    branches: [main]
+    paths: ["backend/**", "frontend/**", "Dockerfile", ".github/workflows/server.yml"]
+  pull_request:
+    paths: ["backend/**", "frontend/**", "Dockerfile"]
   workflow_dispatch:
     inputs:
       sample:
@@ -24,6 +27,11 @@ jobs:
       - name: Automated tests
         working-directory: backend
         run: pip install -q -r requirements-dev.txt && python -m pytest -q
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Type-check and build the web page
+        working-directory: frontend
+        run: npm install --no-audit --no-fund && npm run typecheck && npm run build
       - name: Build the Docker image
         run: docker build -q -t loupe .
       - name: Start it and check a photo

@@ -1,0 +1,39 @@
+# Publishes the Android app: push a tag such as v1.0.1, and the APK appears under Releases.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3", cache-read-only: true }
+      - name: Use the owner's signing key, if there is one
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/loupe.keystore"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/loupe.keystore" >> "$GITHUB_ENV"
+      - name: Test and build
+        working-directory: android
+        run: gradle testDebugUnitTest assembleRelease "-PversionName=${TAG#v}" "-PversionCode=$GITHUB_RUN_NUMBER"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && cp android/app/build/outputs/apk/release/app-release.apk out/loupe.apk
+          (cd out && sha256sum loupe.apk > loupe.apk.sha256)
+          "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs out/loupe.apk || true
+          # Use the section of CHANGELOG.md for this version as the release text.
+          awk -v v="## ${TAG#v}" '$0 ~ "^" v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "$TAG" out/* --title "Loupe ${TAG#v}" --notes-file notes.md

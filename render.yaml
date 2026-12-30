@@ -1,0 +1,14 @@
+# One-click setup on Render: https://render.com/deploy?repo=https://github.com/D-money113/loupe
+services:
+  - type: web
+    name: loupe
+    runtime: docker
+    plan: standard            # 2 GB of memory. The 512 MB plans are too small.
+    healthCheckPath: /api/health
+    envVars:
+      - key: REQUIRE_KEY
+        value: "true"
+      - key: ACCESS_KEY       # Render makes one up. Read it under Environment after deploying.
+        generateValue: true
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"

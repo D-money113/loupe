@@ -65,9 +65,7 @@ class JobStore:
 
     def _run(self, job: Job, work: Callable[[Job], dict]) -> None:
         try:
-            if job.cancelled.is_set():
-                raise Cancelled
-            job.status = "running"
+            job.status = "running"  # a cancelled job stops at its first progress update
             job.result = work(job)
             job.progress, job.stage, job.status = 1.0, "Done", "done"
         except Cancelled:

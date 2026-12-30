@@ -56,12 +56,53 @@ export interface Problem {
   hint: string;
 }
 
+export interface Plan {
+  id: string;
+  name: string;
+  monthly: number; // cents
+  yearly: number;
+  keys: number;
+  checks: number;
+  blurb: string;
+}
+
+export interface Customer {
+  id: string;
+  email: string;
+  plan: string;
+  active: boolean;
+  status: string;
+  used: number;
+  created: number;
+  main_key: string;
+}
+
+export interface Account {
+  owner?: boolean;
+  customers?: Customer[];
+  plan?: string;
+  active?: boolean;
+  used?: number;
+  checks?: number;
+  main?: boolean;
+  gift?: boolean;
+  keys?: string[];
+  ending?: boolean;
+  period_end?: number;
+  email?: string;
+}
+
 export interface Config {
+  plans: Plan[];
+  free_checks: number;
+  support: string;
+  sites: boolean;
   max_image_mb: number;
   max_video_mb: number;
   max_link_minutes: number;
   links: boolean;
   needs_key: boolean;
+  source: string;
   heic: boolean;
   result_minutes: number;
   models: string;

@@ -92,3 +92,31 @@ def fake_models(tmp_path, monkeypatch):
 
     models.hub.ready.set()
     return install
+
+
+@pytest.fixture(scope="session")
+def base():
+    """The real server on a local port, shared by all tests."""
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+
+    from app import main
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(main.app, port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+
+
+@pytest.fixture(autouse=True)
+def fresh_limits():
+    from app import access, main
+    main.limiter.hits.clear()
+    access.free_used.clear()

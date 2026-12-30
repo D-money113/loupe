@@ -8,28 +8,9 @@ import urllib.error
 import urllib.request
 
 import pytest
-import uvicorn
 
 from app import config, fetcher, main
 from app.errors import UserError
-
-
-@pytest.fixture(scope="module")
-def base():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(main.app, port=port, log_level="warning"))
-    threading.Thread(target=server.run, daemon=True).start()
-    while not server.started:
-        time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}"
-    server.should_exit = True
-
-
-@pytest.fixture(autouse=True)
-def fresh_limits():
-    main.limiter.hits.clear()
 
 
 def call(url, data=None, method=None):

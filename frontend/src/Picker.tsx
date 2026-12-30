@@ -102,8 +102,10 @@ export function Picker({ config, onStart }: { config: Config; onStart: (input: F
           </div>
           {linkProblem && <p className="problem" role="alert"><strong>Link not checked.</strong> {linkProblem}</p>}
           <p className="muted" id="link-help">
-            Works best with direct video files, up to {config.max_link_minutes} minutes. YouTube, TikTok and Instagram often block
-            downloads. Uploading the original file gives the best results.
+            {config.sites
+              ? `Works best with direct video files, up to ${config.max_link_minutes} minutes. YouTube, TikTok and Instagram often block downloads. `
+              : `Direct links to MP4, MOV or WEBM files, up to ${config.max_link_minutes} minutes. `}
+            Uploading the original file gives the best results.
           </p>
         </form>
       )}

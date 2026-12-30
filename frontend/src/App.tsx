@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { analyze, ApiError, getConfig, type Progress } from "./api";
 import { examples } from "./examples";
+import { AccountPage } from "./AccountPage";
 import { Picker } from "./Picker";
+import { Plans } from "./Plans";
 import { Results } from "./Results";
 import { getKey, saveKey } from "./key";
 import type { Config, Problem, Result } from "./types";
 
 type View =
+  | { name: "plans" }
+  | { name: "account"; bought: string }
   | { name: "start" }
   | { name: "working"; label: string; progress: Progress }
   | { name: "result"; result: Result; example: boolean }
@@ -14,24 +18,32 @@ type View =
 
 const defaults: Config = {
   max_image_mb: 25, max_video_mb: 200, max_link_minutes: 15,
-  links: true, needs_key: false, heic: true, result_minutes: 15, models: "ready",
+  links: true, needs_key: false, plans: [], free_checks: 0, support: "", sites: true, source: "https://github.com/D-money113/loupe", heic: true, result_minutes: 15, models: "ready",
 };
+
+/** Stripe sends people back with ?bought=..., ?account=1 or ?plans=1. Read it once, then tidy the address. */
+const opened = new URLSearchParams(location.search);
+if (location.search) history.replaceState(null, "", location.pathname);
+const firstView: View = opened.get("bought")
+  ? { name: "account", bought: opened.get("bought")! }
+  : opened.has("account") && getKey() ? { name: "account", bought: "" } : opened.has("plans") ? { name: "plans" } : { name: "start" };
 
 /** Say how pressing a problem is, so nobody has to read it from a colour. */
 const urgency = (code: string) =>
   ["busy", "rate_limited", "site_error", "timeout", "server", "offline"].includes(code)
     ? "Wait a moment, nothing is wrong with your file."
-    : "This will not work as it is.";
+    : ["free_used", "quota", "plan_ended"].includes(code) ? "Nothing is wrong with your file." : "This will not work as it is.";
 
 export function App() {
-  const [view, setView] = useState<View>({ name: "start" });
+  const [view, setView] = useState<View>(firstView);
   const [config, setConfig] = useState(defaults);
   const [askKey, setAskKey] = useState(!getKey());
+  const [loaded, setLoaded] = useState(false);
   const running = useRef<AbortController | null>(null);
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    getConfig().then(setConfig, () => {});
+    getConfig().then((c) => { setConfig(c); setLoaded(true); }, () => setLoaded(true));
   }, [view.name]);
 
   // Move to the top and hand focus to the new screen for keyboard and screen reader users.
@@ -77,9 +89,20 @@ export function App() {
           <img src="/icon.svg" alt="" width="28" height="28" />
           Loupe
         </button>
+        {config.plans.length > 0 && (
+          <button className="plain" onClick={() => setView(getKey() ? { name: "account", bought: "" } : { name: "plans" })}>
+            {getKey() || view.name === "account" ? "My plan" : "Get a key"}
+          </button>
+        )}
       </header>
 
       <main ref={main} tabIndex={-1}>
+        {view.name === "plans" && loaded && <Plans config={config} />}
+        {view.name === "account" && loaded && (
+          <AccountPage config={config} bought={view.bought} onCheck={() => { setAskKey(!getKey()); reset(); }} onPlans={() => setView({ name: "plans" })}
+            onForget={() => { saveKey(""); setAskKey(true); reset(); }} />
+        )}
+
         {view.name === "start" && (
           <>
             <h1>Is it real, or made by AI?</h1>
@@ -89,7 +112,8 @@ export function App() {
                 <strong>Fix this before you rely on a result.</strong> The detection models are not loaded on this server, so only basic file checks will run and results will be “Uncertain”.
               </p>
             )}
-            {config.needs_key && askKey ? (
+            {(!config.needs_key || !askKey || config.free_checks > 0) && <Picker config={config} onStart={run} />}
+            {config.needs_key && askKey && (
               <form className="link" onSubmit={(e) => {
                 e.preventDefault();
                 const typed = new FormData(e.currentTarget as HTMLFormElement).get("key");
@@ -97,14 +121,18 @@ export function App() {
                 saveKey(typed);
                 setAskKey(false);
               }}>
-                <label htmlFor="key">Access key</label>
+                <label htmlFor="key">{config.plans.length > 0 ? "Have a key?" : "Access key"}</label>
                 <div className="link-row">
                   <input id="key" name="key" type="password" autoComplete="current-password" aria-describedby="key-help" />
                   <button className="primary">Save key</button>
                 </div>
-                <p className="muted" id="key-help">This server is private. Enter its key once and this browser remembers it.</p>
+                <p className="muted" id="key-help">
+                  {config.free_checks > 0 && `Without a key you get ${config.free_checks} free checks a day. `}
+                  {config.plans.length > 0 ? "" : "This server is private. "}Enter a key once and this browser remembers it.
+                </p>
+                {config.plans.length > 0 && <button type="button" className="quiet after" onClick={() => setView({ name: "plans" })}>See plans and get a key</button>}
               </form>
-            ) : <Picker config={config} onStart={run} />}
+            )}
             <section className="examples" aria-labelledby="examples-title">
               <h2 id="examples-title">See what results look like</h2>
               <div className="example-buttons">
@@ -139,7 +167,9 @@ export function App() {
             <p><strong>{urgency(view.problem.code)}</strong> {view.problem.hint}</p>
             <div className="actions">
               <button className="primary" onClick={reset}>Start over</button>
-              <button className="quiet" onClick={() => run(view.retry)}>Try again</button>
+              {["free_used", "quota", "plan_ended"].includes(view.problem.code)
+                ? <button className="quiet" onClick={() => setView({ name: "plans" })}>See plans</button>
+                : <button className="quiet" onClick={() => run(view.retry)}>Try again</button>}
             </div>
           </section>
         )}
@@ -154,7 +184,11 @@ export function App() {
         </p>
         <p>
           <strong>Your media is not kept.</strong> Files are deleted as soon as the check ends. The result, including small previews,
-          stays in the server’s memory for up to {config.result_minutes} minutes and is never written to a database.
+          stays in the server’s memory for up to {config.result_minutes} minutes and is never written to a database.{config.plans.length > 0 && " If you buy a plan, we store your email address, plan and number of checks, never what you checked."}
+        </p>
+        <p>
+          <a href={`${config.source}/blob/main/docs/android.md`}>Android app</a>, <a href={`${config.source}/blob/main/docs/iphone.md`}>iPhone
+          setup</a>, <a href={config.source}>source code</a>. Loupe is made by D-money113 and free to use and improve under the AGPL-3.0 license.
         </p>
       </footer>
     </div>

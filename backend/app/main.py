@@ -14,6 +14,7 @@ import asyncio
 import html
 import json
 import logging
+import mimetypes
 import re
 import shutil
 import tempfile
@@ -25,7 +26,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .access import check_key
+from . import billing
+from .access import check_key, identify, metered, require_owner
 from .detectors.models import hub
 from .errors import UserError
 from .fetcher import check_url, fetch_video
@@ -48,6 +50,9 @@ async def lifespan(app: FastAPI):
     store.pool.shutdown(wait=False, cancel_futures=True)
     shutil.rmtree(config.TEMP_DIR, ignore_errors=True)
 
+
+# mimetypes does not know this one everywhere, and phones ignore a manifest with the wrong type
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 app = FastAPI(title="Loupe", version="1.0.0", lifespan=lifespan)
 
@@ -81,7 +86,7 @@ async def analyze_file(request: Request) -> JSONResponse:
     # The file IS the request body (no multipart form). That lets us count bytes
     # as they arrive and stop at the limit instead of buffering a huge upload.
     limiter.check(client_ip(request))
-    check_key(request)
+    holder = await check_key(request, free=True)
     store.check_capacity()
     limit = config.MAX_VIDEO_MB * 1024 * 1024
     too_big = UserError("too_large", f"Files can be up to {config.MAX_VIDEO_MB} MB.",
@@ -105,7 +110,12 @@ async def analyze_file(request: Request) -> JSONResponse:
     except BaseException:  # includes the browser closing the connection
         shutil.rmtree(folder, ignore_errors=True)
         raise
-    job = store.submit(folder, lambda j: analyze(path, name, j.update))
+    try:
+        work = metered(holder, lambda j: analyze(path, name, j.update))
+    except UserError:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    job = store.submit(folder, work)
     return JSONResponse(job.to_dict(), status_code=202)
 
 
@@ -114,7 +124,7 @@ async def analyze_link(request: Request) -> JSONResponse:
     if not config.ENABLE_LINKS:
         raise UserError("links_off", "Links are turned off on this server.", "Upload the file instead.", 403)
     limiter.check(client_ip(request))
-    check_key(request)
+    holder = await check_key(request, free=True)
     body = b""
     async for chunk in request.stream():
         body += chunk
@@ -138,7 +148,12 @@ async def analyze_link(request: Request) -> JSONResponse:
         result["media"]["source_url"] = url
         return result
 
-    return JSONResponse(store.submit(folder, work).to_dict(), status_code=202)
+    try:
+        counted = metered(holder, work)
+    except UserError:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return JSONResponse(store.submit(folder, counted).to_dict(), status_code=202)
 
 
 @app.post("/api/screen")
@@ -151,7 +166,7 @@ async def check_screen(request: Request) -> Response:
     as_text = request.query_params.get("format") == "text"
     try:
         limiter.check(client_ip(request))
-        check_key(request)
+        holder = await check_key(request)
         store.check_capacity()
         data = bytearray()
         async for chunk in request.stream():
@@ -161,7 +176,8 @@ async def check_screen(request: Request) -> Response:
         if not data:
             raise UserError("empty", "No screenshot arrived.", "Check the shortcut's request body.")
         screenshot = bytes(data)
-        job = store.submit(new_folder(), lambda j: analyze_screen(screenshot, j.update))
+        work = metered(holder, lambda j: analyze_screen(screenshot, j.update))
+        job = store.submit(new_folder(), work)
         try:
             for _ in range(500):  # 50 seconds, below the usual 60-second phone timeout
                 if job.finished:
@@ -202,9 +218,91 @@ async def cancel_job(request: Request) -> JSONResponse:
 async def get_config(request: Request) -> JSONResponse:
     return JSONResponse({
         "max_image_mb": config.MAX_IMAGE_MB, "max_video_mb": config.MAX_VIDEO_MB,
-        "max_link_minutes": config.MAX_LINK_SECONDS // 60, "links": config.ENABLE_LINKS, "needs_key": config.REQUIRE_KEY,
+        "max_link_minutes": config.MAX_LINK_SECONDS // 60, "links": config.ENABLE_LINKS,
+        "sites": config.ENABLE_SITES, "needs_key": config.REQUIRE_KEY or billing.enabled(),
+        "plans": billing.public_plans(), "free_checks": config.FREE_CHECKS if billing.enabled() else 0, "support": config.SUPPORT_EMAIL, "source": config.SOURCE_URL,
         "heic": HEIC, "result_minutes": max(1, config.RESULT_TTL // 60), "models": hub.status(),
     })
+
+
+# --- plans and accounts (only on servers that sell keys, see billing.py) -----------
+async def read_json(request: Request) -> dict:
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > 10_000:
+            raise UserError("bad_request", "That request is too long.")
+    try:
+        data = json.loads(body or b"{}")
+        assert isinstance(data, dict)
+        return data
+    except Exception:
+        raise UserError("bad_request", "That request could not be read.") from None
+
+
+async def main_key(request: Request) -> billing.Holder:
+    limiter.check(client_ip(request))
+    holder = await identify(request)
+    if not holder.account or holder.slot != 0:
+        raise UserError("main_only", "Only the plan's main key can do that.", "Ask the person who bought the plan.", 403)
+    return holder
+
+
+@app.post("/api/plans/checkout")
+async def start_checkout(request: Request) -> JSONResponse:
+    limiter.check(client_ip(request))
+    data = await read_json(request)
+    url = await asyncio.to_thread(billing.checkout, str(data.get("plan")), data.get("yearly") is True, public_origin(request))
+    return JSONResponse({"url": url})
+
+
+@app.post("/api/plans/claim")
+async def claim_keys(request: Request) -> JSONResponse:
+    limiter.check(client_ip(request))
+    data = await read_json(request)
+    return JSONResponse(await asyncio.to_thread(billing.claim, str(data.get("session"))))
+
+
+@app.get("/api/account")
+async def get_account(request: Request) -> JSONResponse:
+    limiter.check(client_ip(request))
+    holder = await identify(request)
+    if holder.owner:
+        return JSONResponse({"owner": True, "customers": billing.accounts().customers() if billing.enabled() else []})
+    return JSONResponse(await asyncio.to_thread(billing.accounts().describe, holder))
+
+
+@app.post("/api/account/reset")
+async def reset_key(request: Request) -> JSONResponse:
+    holder = await main_key(request)
+    slot = (await read_json(request)).get("slot")
+    if not isinstance(slot, int) or isinstance(slot, bool):
+        raise UserError("no_key", "That key does not exist.", "", 404)
+    billing.accounts().reset(holder.account, slot)
+    return JSONResponse(await asyncio.to_thread(billing.accounts().describe, holder))
+
+
+@app.post("/api/account/portal")
+async def open_portal(request: Request) -> JSONResponse:
+    holder = await main_key(request)
+    return JSONResponse({"url": await asyncio.to_thread(billing.portal, holder.account, public_origin(request))})
+
+
+@app.post("/api/owner/gift")
+async def gift_plan(request: Request) -> JSONResponse:
+    limiter.check(client_ip(request))
+    await require_owner(request)
+    data = await read_json(request)
+    billing.accounts().gift(str(data.get("plan")), str(data.get("note") or "Gift"))
+    return JSONResponse({"owner": True, "customers": billing.accounts().customers()})
+
+
+@app.post("/api/owner/end-gift")
+async def end_gift(request: Request) -> JSONResponse:
+    limiter.check(client_ip(request))
+    await require_owner(request)
+    billing.accounts().revoke_gift(str((await read_json(request)).get("id")))
+    return JSONResponse({"owner": True, "customers": billing.accounts().customers()})
 
 
 @app.get("/api/health")

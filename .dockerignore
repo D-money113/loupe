@@ -7,3 +7,7 @@ backend/models
 backend/tests
 frontend
 android
+
+.dockerignore
+docs
+*.md
