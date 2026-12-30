@@ -1,0 +1,10 @@
+name: tmp
+on: { push: { branches: [tmp-license] } }
+permissions: { contents: read }
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sf https://www.gnu.org/licenses/agpl-3.0.txt -o a || curl -sf https://raw.githubusercontent.com/spdx/license-list-data/main/text/AGPL-3.0-only.txt -o a
+          sha256sum a; wc -lc a; echo BEGINB64; base64 -w 200 a; echo ENDB64
