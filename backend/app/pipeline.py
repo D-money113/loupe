@@ -14,10 +14,10 @@ from PIL import Image, ImageOps
 
 from . import config
 from .detectors import sigmoid
-from .detectors.fusion import fuse, model_log_odds
+from .detectors.fusion import fuse
 from .detectors.metadata import (check_c2pa, check_image_metadata, check_markers, check_video_metadata,
                                  metadata_bytes)
-from .detectors.models import hub
+from .detectors.models import combine, hub
 from .detectors.signal import check_pixels
 from .detectors.temporal import check_motion
 from .errors import UserError
@@ -92,13 +92,12 @@ def analyze_image(path: Path, fmt: str, progress) -> dict:
         upright = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba)
     upright = upright.convert("RGB")
 
-    scores, per_model = [], {}
+    per_model = {}
     for i, runner in enumerate(hub.runners):
         progress("Running the detection models", 0.45 + 0.5 * i / len(hub.runners))
-        per_model[runner.spec.key] = p = runner.score(upright)
-        scores.append(model_log_odds(p, runner.spec.threshold))
+        per_model[runner.spec.key] = runner.score(upright)
 
-    result = fuse("image", scores, signals, quality)
+    result = fuse("image", combine(per_model) if per_model else None, signals, quality)
     return result | {
         "media": {"kind": "image", "format": fmt, "width": upright.width, "height": upright.height,
                   "duration": None, "fps": None},
@@ -128,26 +127,21 @@ def analyze_video(path: Path, fmt: str, progress) -> dict:
     for i, (seconds, frame) in enumerate(video.frames):
         progress("Running the detection models", 0.4 + 0.55 * i / len(video.frames))
         img = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-        odds = []
+        raw_scores = {}
         blank = frame.std() < 6  # black frames and fades tell us nothing
         if not blank:
             for r in hub.runners:
-                p = r.score(img)
+                raw_scores[r.spec.key] = p = r.score(img)
                 table[r.spec.key].append(p)
-                odds.append(model_log_odds(p, r.spec.threshold))
         frames.append({"time": round(seconds, 2), "thumb": data_url(img, 240, 60),
-                       "ai_probability": round(sigmoid(float(np.mean(odds))) * 100) if odds else None})
+                       "ai_probability": round(sigmoid(combine(raw_scores)[0]) * 100) if raw_scores else None})
 
     # The median ignores a few odd frames; the share of flagged frames catches mixed videos.
-    scores, per_model = [], {}
-    for r in hub.runners:
-        if values := table[r.spec.key]:
-            per_model[r.spec.key] = float(np.median(values))
-            scores.append(float(np.median([model_log_odds(p, r.spec.threshold) for p in values])))
+    per_model = {key: float(np.median(values)) for key, values in table.items() if values}
     rated = [f["ai_probability"] for f in frames if f["ai_probability"] is not None]
     share = float(np.mean([p >= 50 for p in rated])) if rated else None
 
-    result = fuse("video", scores, signals, quality, share)
+    result = fuse("video", combine(per_model) if per_model else None, signals, quality, share)
     return result | {
         "media": {"kind": "video", "format": fmt, "width": video.width, "height": video.height,
                   "duration": round(video.duration, 1) if video.duration else None, "fps": video.fps},

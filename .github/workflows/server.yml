@@ -8,6 +8,9 @@ on:
       sample:
         description: "How many public test pictures to score"
         default: "60"
+      start:
+        description: "Where in the test set to start (change it for fresh pictures)"
+        default: "0"
 permissions:
   contents: read
 jobs:
@@ -37,4 +40,4 @@ jobs:
           docker logs loupe 2>&1 | tail -15
       - name: Accuracy on a small public sample
         if: github.event_name == 'workflow_dispatch'
-        run: docker exec loupe python scripts/evaluate.py --sample ${{ inputs.sample }} --each
+        run: docker exec loupe python scripts/evaluate.py --sample ${{ inputs.sample }} --start ${{ inputs.start }} --each

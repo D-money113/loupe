@@ -29,7 +29,8 @@ def sample(count: int, folder: Path) -> dict[str, list[Path]]:
     name = "ComplexDataLab/OpenFake"
     split = next(s for s in json.load(urllib.request.urlopen(f"{api}splits?dataset={name}"))["splits"] if s["split"] == "test")
     step = max(100, 24000 // max(1, count // 20))
-    for offset in range(0, 24000 * 2, step):
+    start = int(sys.argv[sys.argv.index("--start") + 1]) if "--start" in sys.argv else 0  # change it for fresh pictures
+    for offset in range(start, 24000 * 2, step):
         q = urllib.parse.urlencode({"dataset": name, "config": split["config"], "split": "test", "offset": offset, "length": 20})
         try:
             rows = json.load(urllib.request.urlopen(f"{api}rows?{q}", timeout=60))["rows"]

@@ -76,8 +76,8 @@ export function Results({ result: r, example, onReset }: { result: Result; examp
                   An open detection model. <a href={m.url} target="_blank" rel="noreferrer">About this model</a>
                 </p>
               </div>
-              <span className={`lean ${m.ai_probability >= 65 ? "ai" : m.ai_probability <= 35 ? "authentic" : "neutral"}`}>
-                {m.ai_probability >= 65 ? "Leans AI" : m.ai_probability <= 35 ? "Leans authentic" : "Unsure"}
+              <span className={`lean ${m.ai_probability >= 50 ? "ai" : "neutral"}`}>
+                {m.ai_probability >= 50 ? "Found signs of AI" : m.ai_probability >= 20 ? "Unsure" : "Found no signs of AI"}
               </span>
             </li>
           ))}

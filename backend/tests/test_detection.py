@@ -8,7 +8,7 @@ from PIL.PngImagePlugin import PngInfo
 from app.detectors import Signal, signal, temporal
 from app.detectors.fusion import fuse
 from app.detectors.metadata import check_markers, check_video_metadata, interpret_c2pa, metadata_bytes
-from app.detectors.models import SPECS, preprocess
+from app.detectors.models import SPECS, combine, preprocess
 from app.errors import UserError
 from app.pipeline import analyze
 from app.sniff import sniff
@@ -160,17 +160,31 @@ def test_morphing_scores_worse_than_motion():
 
 
 # --- fusion rules -----------------------------------------------------------------
+def test_combining_models():
+    both = lambda cf, dt: combine({"community_forensics": cf, "detectra": dt})
+    assert both(0.0, 0.95)[0] > 2 and not both(0.0, 0.95)[1]      # silence does not cancel an alarm
+    assert both(0.9, 0.95)[0] > both(0.0, 0.95)[0]                # agreement helps a little
+    assert both(0.9, 0.02)[1]                                     # alarm only from the weaker model: clash
+    assert -1.6 < both(0.0, 0.0)[0] < -1                          # no alarm is only weak evidence
+    assert combine({"community_forensics": 0.0})[0] == 0          # alone, its silence says nothing
+    curve = [combine({"detectra": p / 100})[0] for p in range(101)]
+    assert curve == sorted(curve)
+
+
 def test_fusion_rules():
     cam = Signal("camera_exif", "camera", "", "", -0.9)
-    assert fuse("image", [-3.5, -3.5], [], [])["verdict"] == "likely_authentic"   # no camera proof
-    assert fuse("image", [-3.5, -3.5], [cam], [])["verdict"] == "high_authentic"
-    assert fuse("image", [3.5, 3.5], [cam], [])["verdict"] == "likely_ai"         # conflict lowers the claim
-    assert fuse("image", [3.5, -3.5], [], [])["verdict"] == "uncertain"           # models disagree
-    assert fuse("image", [3.5, 3.5], [], ["small"])["confidence"] == "low"
-    assert fuse("video", [3.5, 3.5], [], [], 0.5)["confidence"] == "low"          # only half the frames
+    quietly, loudly = (-1.5, False), (3.5, False)
+    assert fuse("image", quietly, [], [])["verdict"] == "likely_authentic"        # no camera proof
+    assert fuse("image", quietly, [cam], [])["verdict"] == "high_authentic"
+    assert fuse("image", loudly, [], [])["verdict"] == "high_ai"
+    assert fuse("image", loudly, [cam], [])["verdict"] == "likely_ai"             # conflict lowers the claim
+    assert fuse("image", (2.0, True), [], [])["verdict"] == "uncertain"           # models clash
+    assert fuse("image", None, [cam], [])["verdict"] == "uncertain"
+    assert fuse("image", loudly, [], ["small"])["confidence"] == "low"
+    assert fuse("video", loudly, [], [], 0.5)["confidence"] == "low"              # only half the frames
     hints = [Signal(str(i), "pixels", "", "", 0.4) for i in range(9)]
-    assert fuse("image", [-3, -3], hints, [])["ai_probability"] < 35              # weak hints cannot outvote
-    assert fuse("image", [30, 30], hints, [])["ai_probability"] <= 97
+    assert fuse("image", quietly, hints, [])["ai_probability"] < 35               # weak hints cannot outvote
+    assert fuse("image", (30, False), hints, [])["ai_probability"] <= 97
 
 
 def test_preprocess_shape():

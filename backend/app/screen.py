@@ -20,8 +20,8 @@ from PIL import Image
 
 from . import config
 from .detectors import Signal, sigmoid
-from .detectors.fusion import LABELS, fuse, model_log_odds
-from .detectors.models import hub
+from .detectors.fusion import LABELS, fuse
+from .detectors.models import combine, hub
 from .errors import UserError
 
 MAGIC = b"LOUPE1"   # several JPEGs in one upload: MAGIC, then (4-byte length, JPEG) repeated
@@ -107,7 +107,7 @@ def find_media(frames: list[Image.Image]) -> tuple[tuple[int, int, int, int] | N
 
 SPOKEN = {
     "likely_ai": "This is likely A I generated.", "uncertain": "I can't tell if this is real.",
-    "likely_authentic": "I found little sign of A I here.",
+    "likely_authentic": "I found little sign of A I, but I miss some.",
 }
 
 
@@ -136,21 +136,20 @@ def analyze_screen(data: bytes, progress=lambda stage, share: None) -> dict:
     rows = []
     for i, crop in enumerate(crops):
         progress("Running the detection models", i / len(crops))
-        odds = []
+        raw_scores = {}
         for r in hub.runners:
-            p = r.score(crop)
+            raw_scores[r.spec.key] = p = r.score(crop)
             table[r.spec.key].append(p)
-            odds.append(model_log_odds(p, r.spec.threshold))
-        rows.append({"time": i * 0.5, "thumb": data_url(crop, 240, 60), "ai_probability": round(sigmoid(float(np.mean(odds))) * 100)})
+        rows.append({"time": i * 0.5, "thumb": data_url(crop, 240, 60), "ai_probability": round(sigmoid(combine(raw_scores)[0]) * 100)})
     per_model = {k: float(np.median(v)) for k, v in table.items()}
-    scores = [model_log_odds(per_model[r.spec.key], r.spec.threshold) * 0.8 for r in hub.runners]
+    log_odds, clash = combine(per_model)
     share = float(np.mean([f["ai_probability"] >= 50 for f in rows])) if moving else None
     small = ["small"] if min(crops[0].size) < 384 else []
 
     note = Signal("screenshot", "file", "Checked from the screen",
                   "A screenshot loses the original file's history and fine detail. "
                   "Check the original file or link for a stronger result.")
-    result = fuse(kind, scores, [note], small, share)
+    result = fuse(kind, (log_odds * 0.8, clash), [note], small, share)
     if result["confidence"] == "high":  # a screenshot never earns high confidence
         result |= {"verdict": "likely_ai", "label": LABELS["likely_ai"], "confidence": "medium",
                    "explanation": f"The detection models found traces of AI generation in this {kind}, "

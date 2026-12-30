@@ -7,9 +7,17 @@ take a 384x384 crop and output ONE logit; sigmoid(logit) = P(AI-generated).
   generators. That variety is what helps a detector cope with unseen ones.
 * Detectra is a ViT-S/16 @384 tuned on newer commercial generators.
 
-They share an architecture and may share training lineage, so agreement between
-them is NOT two fully independent opinions. Fusion averages them for this
-reason, and never multiplies their confidence.
+A raw score is not a probability you can trust, so each model has a `curve` that
+turns its score into log-odds. The curves follow measured hit and false-alarm
+rates on 400 labelled pictures (200 AI from 20+ generators, 200 real; OpenFake
+test split, December 2026), rounded toward caution:
+
+* Detectra scored 50% or more on 62% of AI pictures and 2% of real ones.
+* Community Forensics did so on 20% of AI pictures and 1% of real ones.
+
+So an alarm from either is strong evidence, while silence is weak evidence:
+Detectra misses about a third of AI pictures, and Community Forensics misses most.
+Re-measure with scripts/evaluate.py --each before changing these numbers.
 """
 from __future__ import annotations
 
@@ -35,7 +43,7 @@ class ModelSpec:
     mean: tuple[float, float, float]
     std: tuple[float, float, float]
     resample: int
-    threshold: float          # the operating point its authors recommend
+    curve: tuple[tuple[float, float], ...]  # (raw score, log-odds) points, joined by straight lines
     url: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -53,7 +61,7 @@ SPECS = [
         mean=(0.48145466, 0.4578275, 0.40821073),  # CLIP normalisation
         std=(0.26862954, 0.26130258, 0.27577711),
         resample=Image.Resampling.BICUBIC,
-        threshold=0.5,
+        curve=((0, 0), (0.1, 0), (0.35, 0.6), (0.5, 1.2), (0.65, 2.0), (1, 3.5)),
     ),
     ModelSpec(
         key="detectra",
@@ -63,7 +71,8 @@ SPECS = [
         mean=(0.485, 0.456, 0.406),                # ImageNet normalisation
         std=(0.229, 0.224, 0.225),
         resample=Image.Resampling.BILINEAR,
-        threshold=0.65,
+        curve=((0, -1.5), (0.03, -1.2), (0.1, -0.3), (0.2, 0.1), (0.35, 0.62), (0.5, 1.2),
+               (0.65, 1.6), (0.8, 1.9), (0.9, 2.3), (1, 3.5)),
     ),
 ]
 
@@ -85,6 +94,21 @@ def preprocess(img: Image.Image, spec: ModelSpec) -> np.ndarray:
     arr = np.asarray(img.crop((left, top, left + CROP, top + CROP)), np.float32) / 255.0
     arr = (arr - np.array(spec.mean, np.float32)) / np.array(spec.std, np.float32)
     return arr.transpose(2, 0, 1)[None]
+
+
+def combine(raw: dict[str, float]) -> tuple[float, bool]:
+    """Turn raw scores {model key: score} into (log-odds, whether the models clash).
+
+    The strongest alarm counts, with a small bonus when both raise one. Adding them
+    up in full would count shared habits of two similar models twice.
+    """
+    curves = {s.key: s.curve for s in SPECS}
+    odds = [float(np.interp(p, *zip(*curves[key]))) for key, p in raw.items()]
+    total = max(odds) if max(odds) > 0 else sum(odds)
+    if len(odds) > 1 and min(odds) > 0.5:
+        total += 0.4 * min(odds)
+    clash = max(odds) >= 0.6 and raw.get("detectra", 1.0) < 0.1
+    return min(total, 3.5), clash
 
 
 def fetch(repo: str, filename: str) -> Path:
