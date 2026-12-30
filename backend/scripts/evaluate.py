@@ -23,6 +23,8 @@ import statistics
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -47,7 +49,15 @@ def half(text: str) -> str:
 
 
 def get(url: str, timeout: int = 60):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Loupe evaluation"}), timeout=timeout)
+    """Open an address. When a site says "too many requests", wait as long as it asks."""
+    for attempt in range(8):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Loupe evaluation"}), timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 429 or attempt == 7:
+                raise
+            asked = exc.headers.get("Retry-After", "")
+            time.sleep(min(300, int(asked) if asked.isdigit() else 30 * (attempt + 1)))
 
 
 def ai_pictures(part: str, count: int, folder: Path) -> list[Path]:
@@ -62,11 +72,12 @@ def ai_pictures(part: str, count: int, folder: Path) -> list[Path]:
             print("skipped", name, exc)
             continue
         print(name, size, "rows")
-        for offset in range(0, size, max(10, size // 150)):
+        for offset in range(0, size, max(40, size // 40)):
             if len(found) >= count:
                 return found
             q = urllib.parse.urlencode({"dataset": name, "config": splits[0]["config"], "split": splits[0]["split"],
-                                        "offset": offset, "length": 4})
+                                        "offset": offset, "length": 20})
+            time.sleep(2)  # the service is free and shared
             try:
                 rows = json.load(get(f"{api}rows?{q}"))["rows"]
             except Exception as exc:
@@ -78,7 +89,7 @@ def ai_pictures(part: str, count: int, folder: Path) -> list[Path]:
                     continue
                 for n in "12":
                     model = str(row.get(f"model{n}") or "unknown")
-                    if per_model[model] >= most or not isinstance(row.get(f"image{n}"), dict):
+                    if per_model[model] >= most or len(found) >= count or not isinstance(row.get(f"image{n}"), dict):
                         continue
                     try:
                         data = get(row[f"image{n}"]["src"]).read()
