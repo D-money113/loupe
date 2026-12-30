@@ -116,6 +116,7 @@ frontend/og.html             source of the link preview image, public/og.png
 
 ```bash
 cd backend && pip install -r requirements-dev.txt && pytest   # tests, no model download needed
+cd backend && python scripts/evaluate.py folder/real folder/ai   # accuracy on your own labelled pictures
 cd frontend && npm install && npm run typecheck && npm run build
 ```
 

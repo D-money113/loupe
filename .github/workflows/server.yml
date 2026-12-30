@@ -1,0 +1,36 @@
+# Tests the server and builds its Docker image with the real models.
+name: Server
+on:
+  push:
+    paths: ["backend/**", "Dockerfile", ".github/workflows/server.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Automated tests
+        working-directory: backend
+        run: pip install -q -r requirements-dev.txt && python -m pytest -q
+      - name: Build the Docker image
+        run: docker build -q -t loupe .
+      - name: Start it and check a photo
+        run: |
+          docker run -d --name loupe -p 8000:8000 --memory 2g -e REQUIRE_KEY=true -e ACCESS_KEY=only-for-this-test loupe
+          for i in $(seq 60); do curl -sf localhost:8000/api/health | grep -q '"ready"' && break; sleep 1; done
+          curl -s localhost:8000/api/health; echo
+          curl -s localhost:8000/api/config; echo
+          python -c "import urllib.request as u; open('p.png','wb').write(u.urlopen('https://raw.githubusercontent.com/scikit-image/scikit-image/v0.24.0/skimage/data/astronaut.png').read())"
+          curl -s --data-binary @p.png "localhost:8000/api/screen?format=text"; echo
+          curl -s -H "Authorization: Bearer only-for-this-test" --data-binary @p.png "localhost:8000/api/screen?format=text"; echo
+          docker stats --no-stream --format "Memory used: {{.MemUsage}}" loupe
+          docker exec loupe python -c "import c2pa, pillow_heif, yt_dlp; print('extras ok')"
+          docker logs loupe 2>&1 | tail -15
+      - name: Accuracy on a small public sample
+        if: github.event_name == 'workflow_dispatch'
+        run: docker exec loupe python scripts/evaluate.py --sample 60
