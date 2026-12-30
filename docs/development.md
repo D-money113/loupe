@@ -52,7 +52,8 @@ curl --data-binary @screenshot.png "http://localhost:8000/api/screen?format=text
 ## Publish a release
 
 1. Add a section for the new version to `CHANGELOG.md`.
-2. Push a tag: `git tag v1.0.1 && git push origin v1.0.1`. The release workflow builds the APK and publishes it.
+2. On GitHub, open **Actions > Release > Run workflow** and type the version, such as `1.0.1`. The workflow builds the APK and
+   publishes it. Pushing a tag such as `v1.0.1` does the same.
 
 Without a signing key, every release is signed with a throwaway key, and people must remove the old app before updating. To fix
 that, create a key once, keep a backup, and add it to the repository's Actions secrets:
