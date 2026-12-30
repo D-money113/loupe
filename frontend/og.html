@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><!-- Source of public/og.png: open in dark mode at 1200x630 and take a screenshot. -->
+<link rel="stylesheet" href="src/tokens.css">
+<style>
+@font-face{font-family:"Fira Sans";src:url(public/fonts/fira-sans-semibold.woff);font-weight:600}
+body{margin:0;width:1200px;height:630px;box-sizing:border-box;padding:60px 80px;background:var(--bg);color:var(--ink);font:600 34px/1.2 var(--font);display:flex;flex-direction:column;justify-content:space-between}
+.b{display:flex;gap:18px;align-items:center}.b img{width:52px}
+h1{margin:0;font-size:96px;line-height:1.02;letter-spacing:-.025em}
+.s{display:flex;align-items:center;height:136px}.s i{flex:1;height:78px}.s .at{flex:0 0 52px;height:136px;box-sizing:border-box;border:8px solid var(--ink)}
+.e{display:flex;justify-content:space-between;margin-top:14px;color:var(--soft)}
+</style>
+<div class="b"><img src="public/icon.svg">Loupe</div>
+<h1>Is it real,<br>or made by AI?</h1>
+<div><div class="s"></div><div class="e"><span>Authentic</span><span>AI-generated</span></div></div>
+<script>
+document.querySelector('.s').innerHTML=Array.from({length:25},(_,i)=>{const p=i/12-1,x=Math.abs(p),t=x*x*(3-2*x),e=p<0?'authentic':'ai';
+return `<i class="${i==17?'at':''}" style="background:oklch(calc(var(--mid-l) + (var(--${e}-l) - var(--mid-l))*${t}) max(0.018, var(--${e}-c)*${t}) var(--${e}-h))"></i>`}).join('')
+</script>

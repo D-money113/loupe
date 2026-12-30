@@ -1,0 +1,120 @@
+@font-face { font-family: "Fira Sans"; src: url("/fonts/fira-sans-regular.woff") format("woff"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url("/fonts/fira-sans-medium.woff") format("woff"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url("/fonts/fira-sans-semibold.woff") format("woff"); font-weight: 600; font-display: swap; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1.0625rem/1.5 var(--font); overflow-wrap: break-word; }
+/* Every screen fills the smallest visible height, so phone toolbars never hide the end of it. */
+.page { display: flex; flex-direction: column; min-height: 100svh; max-width: 44rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; }
+main { flex: 1; }
+h1, h2, h3, p, blockquote { margin: 0; }
+h1 { font-size: clamp(1.9rem, 1.4rem + 2.6vw, 2.9rem); font-weight: 600; line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+h2 { font-size: 1.3rem; font-weight: 600; line-height: 1.25; }
+h3 { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }
+a { color: inherit; text-underline-offset: 0.15em; }
+strong { font-weight: 600; }
+/* The smallest text is 16px and a step heavier than body text. */
+.muted, footer { font-size: 1rem; font-weight: 500; color: var(--soft); }
+/* File names and links: a slashed zero cannot be mistaken for a letter O. */
+code { font: inherit; font-weight: 600; font-variant-numeric: slashed-zero tabular-nums; overflow-wrap: anywhere; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+.top { margin-bottom: clamp(1.5rem, 6vw, 3rem); }
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 600 1.15rem/1 var(--font); cursor: pointer; }
+.lead { margin: 0.9rem 0 1.75rem; max-width: 34rem; font-size: 1.15rem; color: var(--soft); }
+
+button { white-space: nowrap; }
+button.primary, button.quiet { min-height: 46px; padding: 0.6rem 1.15rem; border-radius: var(--radius); font: 600 1.0625rem/1.2 var(--font); cursor: pointer; }
+button.primary { border: 2px solid var(--action); background: var(--action); color: var(--action-text); box-shadow: 0 6px 16px -6px var(--shadow); }
+button.quiet { border: 2px solid var(--line); background: transparent; color: var(--ink); }
+button.big { min-height: 56px; padding-inline: 1.6rem; font-size: 1.15rem; }
+@media (hover: hover) {
+  button.primary:hover { border-color: var(--action-hover); background: var(--action-hover); }
+  button.quiet:hover { border-color: var(--ink); }
+}
+.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.25rem; }
+
+.drop { padding: clamp(1.75rem, 6vw, 3rem) clamp(1.25rem, 5vw, 2.25rem); border-radius: var(--radius); background: var(--surface); box-shadow: 0 18px 40px -18px var(--shadow); }
+.drop.over { background: var(--highlight); outline: 3px solid var(--ink); }
+.drag-hint { margin: 0.75rem 0 0; }
+.drop-inner > .muted { margin-top: 1rem; }
+@media (pointer: coarse) { .drag-hint { display: none; } }
+.chosen { display: grid; gap: 1.25rem; }
+.preview { display: block; max-width: 100%; max-height: 15rem; }
+.preview.blank { display: grid; place-items: center; width: 14rem; height: 9rem; background: var(--bg); color: var(--soft); font-weight: 500; }
+.problem { margin-top: 1rem; }
+
+.link { margin-top: 2rem; }
+.link label { font-weight: 600; }
+.link-row { display: flex; gap: 0.6rem; margin: 0.4rem 0 0.6rem; }
+.link input { flex: 1; min-width: 0; min-height: 46px; padding: 0 0.85rem; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-variant-numeric: slashed-zero; }
+.link input::placeholder { color: var(--soft); opacity: 1; }
+.link input[aria-invalid="true"] { border: 3px solid var(--ink); }
+.link .problem { margin: 0 0 0.6rem; }
+
+.examples { margin-top: 2.5rem; }
+.example-buttons { display: flex; gap: 0.6rem; margin-top: 0.75rem; }
+
+/* Highlights reach past the text, so the text itself stays on the page's one left edge. */
+.notice, .signals .key { margin-inline: -0.85rem; padding: 0.8rem 0.85rem; border-radius: var(--radius); background: var(--highlight); }
+.notice { margin-bottom: 1.5rem; }
+
+.working h1, [role="alert"] h1 { margin-bottom: 0.75rem; }
+.bar { height: 14px; margin-top: 1.75rem; overflow: hidden; background: var(--track); }
+/* Moves with transform, which the browser can animate without redrawing the page.
+   The duration is longer than the gap between updates, so the bar never stops and jumps. */
+.bar span { display: block; height: 100%; background: var(--ink); transform-origin: 0 50%; transition: transform 0.75s linear; }
+.stage { margin: 0.75rem 0 1.5rem; font-variant-numeric: tabular-nums; }
+
+/* The gauge marker overlaps the strip and captions overlap pictures, so the
+   whole result fades in as one layer. Fading parts would show the overlaps. */
+.results { animation: appear 0.3s ease-out; }
+@keyframes appear { from { opacity: 0; } }
+.results > section + section, .results > .actions + section { margin-top: 2.75rem; }
+.verdict { display: grid; gap: 1.5rem; }
+.verdict-text > p { margin-top: 0.75rem; }
+.verdict.ai h1 { color: var(--ai); }
+.verdict.authentic h1 { color: var(--authentic); }
+.shot { display: block; max-width: 100%; max-height: 24rem; box-shadow: 0 18px 40px -18px var(--shadow); }
+
+.strip { margin: 1.6rem 0 1.1rem; }
+.patches { display: flex; align-items: center; height: 68px; }
+.patch { flex: 1; height: 38px; }
+.patch.at { position: relative; flex: 0 0 26px; height: 68px; border: 4px solid var(--ink); }
+.patch.at.ai { box-shadow: 0 10px 18px -6px oklch(var(--ai-l) var(--ai-c) var(--ai-h) / 0.45); }
+.patch.at.authentic { box-shadow: 0 10px 18px -6px oklch(var(--authentic-l) var(--authentic-c) var(--authentic-h) / 0.45); }
+.ends { display: flex; justify-content: space-between; margin-top: 0.35rem; font-size: 1rem; font-weight: 500; color: var(--soft); }
+.odds { font-size: 1.2rem; }
+.advice { font-size: 1.2rem; font-weight: 600; }
+
+.signals, .frames { margin: 1.1rem 0 0; padding: 0; list-style: none; }
+.signals { display: grid; gap: 1.6rem; }
+.signals p { margin-top: 0.2rem; color: var(--soft); }
+.lean { display: block; margin-top: 0.3rem; font-weight: 600; }
+.ai.lean { color: var(--ai); }
+.authentic.lean { color: var(--authentic); }
+/* The opening quote mark hangs in the margin and the words line up with the text above. */
+blockquote { margin-top: 0.5rem; text-indent: -0.42em; font-weight: 500; font-variant-numeric: slashed-zero; overflow-wrap: anywhere; }
+
+.frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 45%), 1fr)); gap: 0.6rem; }
+.frames li { position: relative; }
+.frames img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.frames p {
+  --s: 0.16 0.04 var(--hue);
+  position: absolute; inset: auto 0 0; padding: 2.4rem 0.6rem 0.4rem; color: oklch(0.99 0.004 var(--hue)); font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums;
+  /* Eased stops: a two-stop fade shows a visible edge where it begins. */
+  background: linear-gradient(to top, oklch(var(--s) / 0.88) 0%, oklch(var(--s) / 0.86) 30%, oklch(var(--s) / 0.72) 48%, oklch(var(--s) / 0.46) 65%, oklch(var(--s) / 0.21) 80%, oklch(var(--s) / 0.06) 92%, oklch(var(--s) / 0) 100%);
+}
+.file-facts { margin-top: 2.25rem; }
+
+footer { display: grid; gap: 0.75rem; margin-top: 3.5rem; }
+
+@media (max-width: 34rem) {
+  .link-row { flex-direction: column; }
+  .link input { flex: none; }
+  button.big { width: 100%; padding-inline: 0.5rem; }
+  .example-buttons { gap: 0.4rem; }
+  .example-buttons button { flex: 1 1 0; padding-inline: 0.2rem; }
+}
+@media (prefers-reduced-motion: reduce) { .bar span { transition: none; } .results { animation: none; } }

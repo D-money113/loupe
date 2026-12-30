@@ -1,0 +1,52 @@
+/* Design tokens. To use your own design system, change ONLY this file:
+   every colour, font, corner and shadow in the app comes from here.
+
+   The scheme is deep cloak green, cold steel and old gold.
+   One hue per family: neutrals and buttons are 158, "authentic" is 152, "AI" is 85.
+   Within a family only lightness and chroma change. */
+:root {
+  color-scheme: light dark;
+  --font: "Fira Sans", system-ui, sans-serif;
+  --radius: 4px;
+
+  --hue: 158;
+  --bg: oklch(0.915 0.012 var(--hue));          /* polished steel */
+  --surface: oklch(0.975 0.006 var(--hue));
+  --highlight: oklch(0.865 0.032 var(--hue));
+  --ink: oklch(0.23 0.035 var(--hue));
+  --soft: oklch(0.4 0.03 var(--hue));
+  --line: oklch(0.57 0.025 var(--hue));
+  --track: oklch(0.81 0.018 var(--hue));
+  --action: oklch(0.36 0.085 var(--hue));       /* cloak green */
+  --action-hover: oklch(0.44 0.1 var(--hue));
+  --action-text: oklch(0.98 0.008 var(--hue));
+  --focus: var(--ai);
+
+  /* Kept as parts because the gauge computes shades between them. */
+  --mid-l: 0.8;
+  --authentic-l: 0.42; --authentic-c: 0.11; --authentic-h: 152;
+  --ai-l: 0.45; --ai-c: 0.098; --ai-h: 85;
+  --authentic: oklch(var(--authentic-l) var(--authentic-c) var(--authentic-h));
+  --ai: oklch(var(--ai-l) var(--ai-c) var(--ai-h));
+
+  /* Shadows take the hue of the surface they fall on, never plain black. */
+  --shadow: oklch(0.35 0.07 var(--hue) / 0.28);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.2 0.032 var(--hue));
+    --surface: oklch(0.275 0.045 var(--hue));
+    --highlight: oklch(0.335 0.058 var(--hue));
+    --ink: oklch(0.93 0.01 var(--hue));
+    --soft: oklch(0.79 0.018 var(--hue));
+    --line: oklch(0.61 0.02 var(--hue));
+    --track: oklch(0.38 0.03 var(--hue));
+    --action: oklch(0.49 0.115 var(--hue));
+    --action-hover: oklch(0.43 0.105 var(--hue));
+    --action-text: oklch(0.985 0.008 var(--hue));
+    --mid-l: 0.7;
+    --authentic-l: 0.74; --authentic-c: 0.165;
+    --ai-l: 0.84; --ai-c: 0.145;
+    --shadow: oklch(0.1 0.03 var(--hue) / 0.6);
+  }
+}

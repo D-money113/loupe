@@ -1,0 +1,9 @@
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.venv
+**/.env
+backend/models
+backend/tests
+frontend
+android

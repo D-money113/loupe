@@ -1,0 +1,12 @@
+fastapi>=0.115
+uvicorn>=0.30
+numpy>=1.26
+pillow>=10.3
+pillow-heif>=0.16
+# 4.x: the face detector model is known to work with OpenCV 4's network engine
+opencv-python-headless>=4.10,<5
+onnxruntime>=1.18
+huggingface_hub>=0.24
+c2pa-python>=0.10
+# Update this one often: video sites change and old versions stop working
+yt-dlp[default]>=2025.11.12
