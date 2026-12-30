@@ -6,15 +6,15 @@ body:
     attributes: { value: "Share only media you have the right to share, and nothing private." }
   - type: dropdown
     id: truth
-    attributes: { label: What is it really?, options: [Real, Made by AI, Real but edited with AI] }
+    attributes: { label: "What is it really?", options: [Real, Made by AI, Real but edited with AI] }
     validations: { required: true }
   - type: input
     id: said
-    attributes: { label: What did Loupe say?, placeholder: "Likely authentic, 21%" }
+    attributes: { label: "What did Loupe say?", placeholder: "Likely authentic, 21%" }
     validations: { required: true }
   - type: textarea
     id: how
-    attributes: { label: How do you know, and which AI tool made it if any? }
+    attributes: { label: "How do you know, and which AI tool made it if any?" }
     validations: { required: true }
   - type: textarea
     id: file
