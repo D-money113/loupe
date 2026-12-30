@@ -113,6 +113,8 @@ async def analyze_file(request: Request) -> JSONResponse:
 async def analyze_link(request: Request) -> JSONResponse:
     if not config.ENABLE_LINKS:
         raise UserError("links_off", "Links are turned off on this server.", "Upload the file instead.", 403)
+    limiter.check(client_ip(request))
+    check_key(request)
     body = b""
     async for chunk in request.stream():
         body += chunk
@@ -124,8 +126,6 @@ async def analyze_link(request: Request) -> JSONResponse:
     except Exception:
         raise UserError("bad_url", "Paste a video link first.") from None
     url = check_url(url)
-    limiter.check(client_ip(request))
-    check_key(request)
     store.check_capacity()
 
     folder = new_folder()
