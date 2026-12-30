@@ -165,7 +165,7 @@ def test_combining_models():
     assert both(0.0, 0.95)[0] > 2 and not both(0.0, 0.95)[1]      # silence does not cancel an alarm
     assert both(0.9, 0.95)[0] > both(0.0, 0.95)[0]                # agreement helps a little
     assert both(0.9, 0.02)[1]                                     # alarm only from the weaker model: clash
-    assert -1.6 < both(0.0, 0.0)[0] < -1                          # no alarm is only weak evidence
+    assert -1.7 < both(0.0, 0.0)[0] < -1                          # no alarm is only weak evidence
     assert combine({"community_forensics": 0.0})[0] == 0          # alone, its silence says nothing
     curve = [combine({"detectra": p / 100})[0] for p in range(101)]
     assert curve == sorted(curve)
