@@ -1,13 +1,27 @@
-"""Measure accuracy on your own labelled pictures.
+"""Measure accuracy on labelled pictures.
 
-    python scripts/evaluate.py folder/real folder/ai      # two folders you made
-    python scripts/evaluate.py --sample 60                # a small public test set (OpenFake)
+    python scripts/evaluate.py folder/real folder/ai           # two folders you made
+    python scripts/evaluate.py --public test --count 300       # public pictures, 300 real and 300 AI
 
-OpenFake is licensed for non-commercial use. Its pictures are only scored here, not kept.
+The public pictures come only from sets whose licenses allow commercial use. They are
+scored in a temporary folder and never copied into Loupe:
+
+* AI:   Rapidata preference sets on Hugging Face (CDLA-Permissive-2.0), 10+ generators
+* Real: DOCCI (CC BY 4.0, photos taken by its authors) and
+        Open Images validation (photos listed as CC BY 2.0)
+
+They are split in two by a hash of the prompt or file name. Set the curves in
+app/detectors/models.py with "tune" only, and report accuracy from "test" only.
+Add --each for one line per picture.
 """
+import argparse
+import csv
+import hashlib
+import io
 import json
 import statistics
 import sys
+import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
@@ -19,49 +33,117 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.detectors.models import hub  # noqa: E402
 from app.pipeline import analyze  # noqa: E402
 
+AI_SETS = ("Rapidata/HunyuanImage-2.1_t2i_human_preference", "Rapidata/Seedream-3_t2i_human_preference",
+           "Rapidata/human-style-preferences-images")
+DOCCI = "https://storage.googleapis.com/docci/data/docci_images.tar.gz"
+OPEN_IMAGES = "https://storage.googleapis.com/openimages/2018_04/validation/validation-images-with-rotation.csv"
+OPEN_IMAGES_FILE = "https://open-images-dataset.s3.amazonaws.com/validation/{}.jpg"
 
-generators: dict[str, str] = {}  # which generator made each sample picture
+source: dict[str, str] = {}  # generator or photo collection of each public picture
 
 
-def sample(count: int, folder: Path) -> dict[str, list[Path]]:
-    found: dict[str, list[Path]] = {"real": [], "ai": []}
+def half(text: str) -> str:
+    return "tune" if hashlib.sha256(text.encode()).digest()[0] % 2 else "test"
+
+
+def get(url: str, timeout: int = 60):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Loupe evaluation"}), timeout=timeout)
+
+
+def ai_pictures(part: str, count: int, folder: Path) -> list[Path]:
     api = "https://datasets-server.huggingface.co/"
-    name = "ComplexDataLab/OpenFake"
-    split = next(s for s in json.load(urllib.request.urlopen(f"{api}splits?dataset={name}"))["splits"] if s["split"] == "test")
-    step = max(100, 24000 // max(1, count // 20))
-    start = int(sys.argv[sys.argv.index("--start") + 1]) if "--start" in sys.argv else 0  # change it for fresh pictures
-    for offset in range(start, 24000 * 2, step):
-        q = urllib.parse.urlencode({"dataset": name, "config": split["config"], "split": "test", "offset": offset, "length": 20})
+    found, seen, per_model = [], set(), Counter()
+    most = max(1, count // 10)  # keep one generator from dominating
+    for name in AI_SETS:
         try:
-            rows = json.load(urllib.request.urlopen(f"{api}rows?{q}", timeout=60))["rows"]
+            splits = json.load(get(f"{api}splits?dataset={urllib.parse.quote(name, safe='')}"))["splits"]
+            size = json.load(get(f"{api}size?dataset={urllib.parse.quote(name, safe='')}"))["size"]["dataset"]["num_rows"]
         except Exception as exc:
-            print("skipped", offset, exc)
+            print("skipped", name, exc)
             continue
-        for item in rows:
-            row = item["row"]
-            kind = "real" if str(row.get("label")).lower() in {"real", "0"} else "ai"
-            if len(found[kind]) >= count // 2:
+        print(name, size, "rows")
+        for offset in range(0, size, max(10, size // 150)):
+            if len(found) >= count:
+                return found
+            q = urllib.parse.urlencode({"dataset": name, "config": splits[0]["config"], "split": splits[0]["split"],
+                                        "offset": offset, "length": 4})
+            try:
+                rows = json.load(get(f"{api}rows?{q}"))["rows"]
+            except Exception as exc:
+                print("skipped", name, offset, exc)
                 continue
-            path = folder / f"{kind}-{item['row_idx']}"
-            generators[path.name] = str(row.get("model") or "")
-            path.write_bytes(urllib.request.urlopen(row["image"]["src"], timeout=60).read())
-            found[kind].append(path)
-        if min(map(len, found.values())) >= count // 2:
+            for item in rows:
+                row = item["row"]
+                if half(str(row.get("prompt"))) != part:
+                    continue
+                for n in "12":
+                    model = str(row.get(f"model{n}") or "unknown")
+                    if per_model[model] >= most or not isinstance(row.get(f"image{n}"), dict):
+                        continue
+                    try:
+                        data = get(row[f"image{n}"]["src"]).read()
+                    except Exception:
+                        continue
+                    digest = hashlib.sha256(data).hexdigest()[:16]
+                    if digest in seen:  # the same picture appears in several comparisons
+                        continue
+                    seen.add(digest)
+                    per_model[model] += 1
+                    path = folder / f"ai-{digest}"
+                    path.write_bytes(data)
+                    source[path.name] = model
+                    found.append(path)
+    return found[:count]
+
+
+def real_pictures(part: str, count: int, folder: Path) -> list[Path]:
+    found: list[Path] = []
+    with tarfile.open(fileobj=get(DOCCI, 120), mode="r|gz") as archive:  # read only as much as needed
+        for member in archive:
+            if len(found) >= count // 2:
+                break
+            if not member.isfile() or not member.name.lower().endswith((".jpg", ".jpeg")) or half(Path(member.name).name) != part:
+                continue
+            path = folder / f"docci-{Path(member.name).stem}"
+            path.write_bytes(archive.extractfile(member).read())
+            source[path.name] = "DOCCI"
+            found.append(path)
+    rows = csv.DictReader(io.TextIOWrapper(get(OPEN_IMAGES, 120), "utf-8"))
+    for row in rows:
+        if len(found) >= count:
             break
+        if "creativecommons.org/licenses/by/2.0" not in row["License"] or half(row["ImageID"]) != part:
+            continue
+        try:
+            data = get(OPEN_IMAGES_FILE.format(row["ImageID"])).read()
+        except Exception:
+            continue
+        path = folder / f"openimages-{row['ImageID']}"
+        path.write_bytes(data)
+        source[path.name] = "Open_Images"
+        found.append(path)
     return found
 
 
 def main() -> None:
-    if sys.argv[1:2] == ["--sample"]:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("folders", nargs="*", type=Path, help="a folder of real pictures, then a folder of AI pictures")
+    parser.add_argument("--public", choices=("tune", "test"))
+    parser.add_argument("--count", type=int, default=60, help="public pictures of each kind")
+    parser.add_argument("--each", action="store_true")
+    args = parser.parse_args()
+    if args.public:
         folder = Path(tempfile.mkdtemp())
-        groups = sample(int(sys.argv[2]), folder)
+        groups = {"real": real_pictures(args.public, args.count, folder), "ai": ai_pictures(args.public, args.count, folder)}
+    elif len(args.folders) == 2:
+        groups = {"real": sorted(args.folders[0].iterdir()), "ai": sorted(args.folders[1].iterdir())}
     else:
-        groups = {"real": sorted(Path(sys.argv[1]).iterdir()), "ai": sorted(Path(sys.argv[2]).iterdir())}
+        parser.error("give two folders, or --public tune or --public test")
     hub.start()
     hub.ready.wait()
     print("Models:", hub.status(), hub.errors)
     for truth, paths in groups.items():
-        verdicts, seconds, per_model = Counter(), [], {}
+        verdicts, by_source, seconds, per_model = Counter(), {}, [], {}
         for path in paths:
             try:
                 r = analyze(path, path.name, lambda *a: None)
@@ -70,14 +152,18 @@ def main() -> None:
                 continue
             verdicts[r["verdict"]] += 1
             seconds.append(r["seconds"])
-            if "--each" in sys.argv:  # one line per file, for tuning the weights
-                print("ROW", truth, r["ai_probability"], *[m["ai_probability"] for m in r["models"]], r["verdict"],
-                      generators.get(path.name, "").replace(" ", "_"), min(r["media"]["width"], r["media"]["height"]))
+            origin = source.get(path.name, "").replace(" ", "_")
+            by_source.setdefault(origin, Counter())[r["verdict"]] += 1
+            if args.each:
+                print("ROW", truth, r["ai_probability"], *[m["ai_probability"] for m in r["models"]], r["verdict"], origin,
+                      min(r["media"]["width"], r["media"]["height"]))
             for m in r["models"]:
                 per_model.setdefault(m["name"], []).append(m["ai_probability"] >= 50)
         print(f"\n{truth.upper()} ({len(paths)} files): {dict(verdicts)}")
         for name, hits in per_model.items():
             print(f"  {name}: called {sum(hits)} of {len(hits)} AI")
+        for origin, tally in sorted(by_source.items()):
+            print(f"  {origin or 'your files'}: {dict(tally)}")
         if seconds:
             print(f"  typical time: {statistics.median(seconds)} s")
 

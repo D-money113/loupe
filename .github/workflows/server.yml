@@ -8,12 +8,12 @@ on:
     paths: ["backend/**", "frontend/**", "Dockerfile"]
   workflow_dispatch:
     inputs:
-      sample:
-        description: "How many public test pictures to score"
+      count:
+        description: "How many public pictures of each kind to score"
         default: "60"
-      start:
-        description: "Where in the test set to start (change it for fresh pictures)"
-        default: "0"
+      part:
+        description: "test to measure accuracy, tune to set the scoring curves"
+        default: "test"
 permissions:
   contents: read
 jobs:
@@ -48,4 +48,4 @@ jobs:
           docker logs loupe 2>&1 | tail -15
       - name: Accuracy on a small public sample
         if: github.event_name == 'workflow_dispatch'
-        run: docker exec loupe python scripts/evaluate.py --sample ${{ inputs.sample }} --start ${{ inputs.start }} --each
+        run: docker exec loupe python scripts/evaluate.py --public ${{ inputs.part }} --count ${{ inputs.count }} --each
