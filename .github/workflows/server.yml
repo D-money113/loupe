@@ -4,12 +4,16 @@ on:
   push:
     paths: ["backend/**", "Dockerfile", ".github/workflows/server.yml"]
   workflow_dispatch:
+    inputs:
+      sample:
+        description: "How many public test pictures to score"
+        default: "60"
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,4 +37,4 @@ jobs:
           docker logs loupe 2>&1 | tail -15
       - name: Accuracy on a small public sample
         if: github.event_name == 'workflow_dispatch'
-        run: docker exec loupe python scripts/evaluate.py --sample 60
+        run: docker exec loupe python scripts/evaluate.py --sample ${{ inputs.sample }} --each

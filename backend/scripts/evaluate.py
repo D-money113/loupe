@@ -20,12 +20,16 @@ from app.detectors.models import hub  # noqa: E402
 from app.pipeline import analyze  # noqa: E402
 
 
+generators: dict[str, str] = {}  # which generator made each sample picture
+
+
 def sample(count: int, folder: Path) -> dict[str, list[Path]]:
     found: dict[str, list[Path]] = {"real": [], "ai": []}
     api = "https://datasets-server.huggingface.co/"
     name = "ComplexDataLab/OpenFake"
     split = next(s for s in json.load(urllib.request.urlopen(f"{api}splits?dataset={name}"))["splits"] if s["split"] == "test")
-    for offset in range(0, 6000, 400):
+    step = max(100, 24000 // max(1, count // 20))
+    for offset in range(0, 24000 * 2, step):
         q = urllib.parse.urlencode({"dataset": name, "config": split["config"], "split": "test", "offset": offset, "length": 20})
         try:
             rows = json.load(urllib.request.urlopen(f"{api}rows?{q}", timeout=60))["rows"]
@@ -38,6 +42,7 @@ def sample(count: int, folder: Path) -> dict[str, list[Path]]:
             if len(found[kind]) >= count // 2:
                 continue
             path = folder / f"{kind}-{item['row_idx']}"
+            generators[path.name] = str(row.get("model") or "")
             path.write_bytes(urllib.request.urlopen(row["image"]["src"], timeout=60).read())
             found[kind].append(path)
         if min(map(len, found.values())) >= count // 2:
@@ -64,6 +69,9 @@ def main() -> None:
                 continue
             verdicts[r["verdict"]] += 1
             seconds.append(r["seconds"])
+            if "--each" in sys.argv:  # one line per file, for tuning the weights
+                print("ROW", truth, r["ai_probability"], *[m["ai_probability"] for m in r["models"]], r["verdict"],
+                      generators.get(path.name, "").replace(" ", "_"), min(r["media"]["width"], r["media"]["height"]))
             for m in r["models"]:
                 per_model.setdefault(m["name"], []).append(m["ai_probability"] >= 50)
         print(f"\n{truth.upper()} ({len(paths)} files): {dict(verdicts)}")
