@@ -62,18 +62,30 @@ Every check outputs log-odds, and `backend/app/detectors/fusion.py` adds them up
 
 - **"High confidence: Authentic" needs camera evidence as well as calm models.** Detectors miss new generators, so finding
   no AI traces only earns "Likely authentic".
-- If the two models strongly disagree, the result is "Uncertain".
+- An alarm from either model counts for a lot, and silence for little, because both miss many AI pictures.
+- If only the weaker model raises an alarm, the result is "Uncertain".
 - Missing metadata never counts against a file. Messaging apps strip it from everything.
 - Without the models, the app never gives a verdict on pixel checks alone.
 - Scores stay between 3% and 97% unless the file itself declares AI use.
 
 ## How far to trust it
 
+Measured on 400 pictures that were not used for tuning (200 AI from recent generators, 200 real; OpenFake test split, December 2026):
+
+| Truth | Called AI | Uncertain | Called likely authentic |
+|---|---|---|---|
+| AI pictures | 126 (63%) | 20 (10%) | **54 (27%)** |
+| Real pictures | 3 (1.5%) | 12 (6%) | 185 (92.5%) |
+
+So an "AI" result is usually right, but "Likely authentic" misses about one AI picture in four. The real pictures came from two photo
+collections, so expect more false alarms on edited, filtered or screenshotted photos. Video and phone screens were not measured.
+Run `scripts/evaluate.py` on your own pictures to check.
+
 - **Open detectors are imperfect.** An independent 2026 benchmark of 16 detection methods ([arXiv:2602.07814](https://arxiv.org/abs/2602.07814))
   found that the best one, Community-Forensics, averaged 75% accuracy across 12 datasets. This app uses a model from that family. Accuracy varies
   a lot by generator, so test it on the kind of media you care about.
-- **The percentage is not a calibrated probability.** The weights and cut-offs in `fusion.py`, `signal.py` and `temporal.py`
-  are hand-set starting points. Tune them on labelled examples of your own if accuracy matters.
+- **The percentage is a rough estimate.** The model weights follow measured error rates on 400 pictures. The smaller weights in
+  `signal.py`, `temporal.py` and `fusion.py` are hand-set starting points. Tune them on labelled examples of your own if accuracy matters.
 - **The two models have the same architecture** and may share training data, so their agreement is worth less than two separate opinions.
 - **Video is weaker than images.** Both models were built for still images, and compression removes traces. Links are worse
   than original files, because video sites re-encode everything and drop metadata.
